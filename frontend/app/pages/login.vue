@@ -1,0 +1,86 @@
+<script setup lang="ts">
+// app/pages/login.vue
+import * as z from 'zod'
+import type { FormSubmitEvent, AuthFormField } from '@nuxt/ui'
+
+const toast = useToast()
+const router = useRouter()
+
+definePageMeta({
+  layout: false
+})
+
+const { user, login } = useAuth()
+
+const fields: AuthFormField[] = [{
+  name: 'username',
+  type: 'string',
+  label: 'Usuario',
+  placeholder: 'Ingrese su usuario',
+  required: true
+}, {
+  name: 'password',
+  label: 'Password',
+  type: 'password',
+  placeholder: 'Ingrese su contraseña',
+  required: true
+}]
+
+const schema = z.object({
+  username: z.string('El usuario es obligatorio').min(3, 'Debe tener al menos 3 caracteres'),
+  password: z.string('La contraseña es obligatoria').min(3, 'Debe tener al menos 3 caracteres')
+})
+
+type Schema = z.output<typeof schema>
+
+async function onSubmit(event: FormSubmitEvent<Schema>) {
+  try {
+    // 1. Esperamos a que el login y la obtención del usuario terminen
+    await login({
+      username: event.data.username,
+      password: event.data.password
+    })
+
+    toast.add({
+      title: 'Sesión iniciada',
+      description: `Bienvenido de nuevo, ${user.value?.username}.`,
+      color: 'success',
+      icon: 'i-lucide-circle-check'
+    })
+
+    await router.push('/')
+  } catch (error) {
+    toast.add({
+      title: 'Error de autenticación',
+      description: 'Credenciales incorrectas',
+      color: 'error',
+      icon: 'i-lucide-circle-x'
+    })
+  }
+}
+
+</script>
+
+<template>
+  <div class="flex flex-col items-center justify-center gap-4 p-4">
+    <UPageCard class="w-full max-w-md">
+      <UAuthForm
+        :schema="schema"
+        :fields="fields"
+        title="Inicio de sesión"
+        icon="i-lucide-user"
+        @submit="onSubmit"
+      >
+        <template #description>
+          Ingresa tus credenciales para acceder a tu cuenta.
+        </template>
+        <!-- <template #validation>
+          <UAlert color="error" icon="i-lucide-info" title="Error signing in" />
+        </template> -->
+        <!-- <template #footer>
+          By signing in, you agree to our <ULink to="#" class="text-primary font-medium">Terms of Service</ULink>.
+        </template> -->
+      </UAuthForm>
+    </UPageCard>
+  </div>
+</template>

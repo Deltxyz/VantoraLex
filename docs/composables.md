@@ -1,0 +1,50 @@
+## Sistema de Comunicación API & Auth (Frontend)
+
+Disponemos de composables globales para la comunicación con el backend (`apiBase`) y la gestión de sesión de usuario. No usar `$fetch` o `useFetch` nativo directamente para llamadas a la API; usa siempre estos composables.
+
+### 1. `useApi()`
+Para llamadas HTTP a la API desde métodos, acciones de Pinia o lógica de cliente. Las credenciales (`credentials: 'include'`) van por defecto.
+
+* Métodos disponibles:
+  * `api.get<T>(path)`
+  * `api.post<T>(path, body)`
+  * `api.put<T>(path, body)`
+  * `api.patch<T>(path, body)`
+  * `api.del<T>(path)`
+
+Ejemplo de uso:
+```typescript
+const api = useApi()
+const usuarios = await api.get<Usuario[]>('/usuarios')
+
+```
+
+### 2. `useAuth()`
+
+Gestiona el estado global de autenticación del usuario actual.
+
+* Estado reactivo:
+* `user`: `Ref<UsuarioSistema | null>` (Datos del usuario autenticado)
+* `isAuthenticated`: `ComputedRef<boolean>` (Si hay sesión activa)
+
+
+* Métodos:
+* `fetchUser()`: Carga el usuario actual (`/auth/me`) y actualiza el estado.
+* `login(credentials)`: Hace POST a `/auth/login` y luego ejecuta `fetchUser()`.
+* `logout()`: Cierra sesión (`/auth/logout`) y limpia el estado a `null`.
+
+
+Ejemplo de uso:
+
+```typescript
+const { login, isAuthenticated, user } = useAuth()
+
+await login({ username: 'admin', password: '123' })
+if (isAuthenticated.value) {
+  console.log(user.value?.nombres)
+}
+
+```
+
+# Reglas
+* Está prohibido usar `$fetch` o `useFetch` de Nuxt de manera directa en los componentes o vistas para llamar al backend. Debes utilizar obligatoriamente los composables globales creados para este fin.

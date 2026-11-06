@@ -1,0 +1,13 @@
+User:
+- id int primary_key 
+- username char(50) unique
+- nombres char(100) not_null default ""
+- apellidos char(100) not_null default ""
+- password char(128) not_null
+- is_active boolean not_null default true
+- role_id int not_null references Rol(id)
+
+Rol:
+- id int primary_key
+- name char(50) unique
+- is_active boolean not_null default true

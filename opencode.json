@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "watcher": {
+    "ignore": [
+      "frontend/.nuxt/**",
+      "frontend/.output/**",
+      "frontend/node_modules/**",
+      "backend/.venv/**",
+      "backend/**/__pycache__/**",
+      "backend/**/*.pyc"
+    ]
+  }
+}
