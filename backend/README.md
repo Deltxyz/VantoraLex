@@ -210,6 +210,7 @@ Reglas de negocio:
 - `tipo`: `demanda`, `contestacion`, `escrito`, `resolucion`, `audiencia`, `notificacion` u `otro`.
 - `desde` / `hasta`: rango de fechas ISO.
 - `q`: búsqueda textual en la descripción.
+- `limit`: máximo de actuaciones a devolver (1–200); sin límite, devuelve todo el historial.
 
 Reglas de negocio:
 

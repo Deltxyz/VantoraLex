@@ -123,6 +123,9 @@ async def listar_actuaciones(
     desde: date | None = Query(default=None),
     hasta: date | None = Query(default=None),
     q: str | None = Query(default=None, max_length=100),
+    limit: int | None = Query(
+        default=None, ge=1, le=200, description="Máximo de actuaciones a devolver"
+    ),
     current_user: dict = Depends(require_role(LECTORES)),
     db: asyncpg.Connection = Depends(get_db),
 ):
@@ -149,11 +152,16 @@ async def listar_actuaciones(
         params.append(f"%{q.strip()}%")
         conditions.append(f"a.descripcion ILIKE ${len(params)}")
 
+    sql_limit = ""
+    if limit is not None:
+        params.append(limit)
+        sql_limit = f" LIMIT ${len(params)}"
+
     rows = await db.fetch(
         f"""
         {ACTUACION_SELECT}
         WHERE {' AND '.join(conditions)}
-        ORDER BY a.fecha DESC, a.id DESC
+        ORDER BY a.fecha DESC, a.id DESC{sql_limit}
         """,
         *params,
     )
