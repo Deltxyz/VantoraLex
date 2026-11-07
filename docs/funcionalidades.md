@@ -4,7 +4,7 @@ No modifiqué código. Este es el estado real del producto y lo que falta para p
 
 Sin esto no puedes mostrar el producto a un estudio ni cobrar por él.
 
-1. **Dashboard real (Home)**  
+1. **Dashboard real (Home)** - Implementado
    Hoy `/` y `/home.vue` son la plantilla del template: gráficos de ventas, correos y clientes inventados, con enlaces a módulos mock. Debe mostrar KPIs reales: plazos vencidos/críticos/próximos, expedientes activos, actuaciones recientes y "mi agenda de hoy".
 
 2. **Limpieza total del UI mock**  
@@ -17,8 +17,6 @@ Sin esto no puedes mostrar el producto a un estudio ni cobrar por él.
 3. **Perfil y contraseña de autoservicio**  
    Hoy solo el administrador puede cambiar la contraseña de otro. Falta:
    - `GET/PATCH /auth/me` para editar nombres, apellidos y contraseña propia.
-   - **Recuperación de contraseña por email** (token de un uso, expiración).
-   - Verificación de email al registrarse.
 
 4. **Entidad Cliente real**  
    `expediente.cliente` es texto libre (`VARCHAR`). Consecuencias: duplicados ("Juan Perez" / "Juan Pérez"), sin RUC/DNI, sin contacto, sin historial por cliente, sin estado de cuenta. Se necesita tabla `cliente` con aislamiento por estudio y relación con expedientes.

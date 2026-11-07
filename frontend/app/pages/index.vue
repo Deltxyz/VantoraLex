@@ -217,7 +217,7 @@ async function refrescarTodo() {
           <h1 class="text-2xl font-semibold text-highlighted">
             {{ saludo }}, {{ nombre }}
           </h1>
-          <p class="text-sm capitalize text-muted">
+          <p class="text-sm first-letter:uppercase text-muted">
             {{ fechaHoy }} · {{ me?.estudio_nombre }}
           </p>
         </div>

@@ -6,13 +6,13 @@ defineProps<{
 }>()
 
 useSeoMeta({
-  title: 'Page not found',
-  description: 'We are sorry but this page could not be found.'
+  title: 'Página no encontrada',
+  description: 'Lo sentimos, la página que buscas no existe.'
 })
 
 useHead({
   htmlAttrs: {
-    lang: 'en'
+    lang: 'es'
   }
 })
 </script>
