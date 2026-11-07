@@ -1,10 +1,13 @@
 # services/security.py
 from datetime import datetime, timedelta, timezone
 
+import asyncpg
 import bcrypt
 import jwt
 from decouple import config
 from fastapi import Depends, HTTPException, Request, Response, status
+
+from database.database import get_db
 
 
 SECRET_KEY = config("SECRET_KEY")
@@ -71,7 +74,16 @@ def decode_token(token: str) -> dict:
 
 
 # --- Dependencias de FastAPI ---
-def get_current_user(request: Request) -> dict:
+async def get_current_user(
+    request: Request, db: asyncpg.Connection = Depends(get_db)
+) -> dict:
+    """Valida la cookie y recarga el usuario desde la BD.
+
+    La BD es la fuente de verdad del rol, el estudio y `is_active`: así un
+    cambio de rol o una desactivación aplican de inmediato, sin esperar a que
+    expire el JWT. El `estudio_id` devuelto debe usarse para filtrar TODAS las
+    consultas de datos del estudio.
+    """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="No autenticado",
@@ -84,20 +96,36 @@ def get_current_user(request: Request) -> dict:
 
     try:
         payload = decode_token(token)
-    except jwt.PyJWTError:
+        user_id = int(payload["sub"])
+    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
         raise credentials_exception
 
-    user_id = payload.get("sub")
-    role = payload.get("role")  # Debe venir embebido al hacer el login
-
-    if user_id is None or role is None:
+    row = await db.fetchrow(
+        """
+        SELECT u.id, u.username, u.nombres, u.apellidos, u.role_id,
+               u.is_active, u.estudio_id,
+               r.name AS role,
+               e.nombre AS estudio_nombre,
+               e.is_active AS estudio_activo
+        FROM "user" u
+        JOIN rol r ON r.id = u.role_id AND r.estudio_id = u.estudio_id
+        JOIN estudio e ON e.id = u.estudio_id
+        WHERE u.id = $1
+        """,
+        user_id,
+    )
+    if row is None:
         raise credentials_exception
 
-    return {
-        "id": int(user_id),
-        "username": payload.get("username"),
-        "role": role,
-    }
+    if not row["is_active"] or not row["estudio_activo"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cuenta o estudio desactivado",
+        )
+
+    user = dict(row)
+    user.pop("estudio_activo", None)
+    return user
 
 
 def require_role(allowed_roles: list[str] | str | None = None):

@@ -14,9 +14,13 @@ from services.security import (
 
 router = APIRouter(prefix="/auth", tags=["Auth & Cuentas"])
 
+# Roles que recibe cada estudio nuevo. El administrador puede crear más.
+ROLES_POR_DEFECTO = ("administrador", "abogado", "asistente")
+
 
 # --- Schemas ---
-class UserCreate(BaseModel):
+class RegisterRequest(BaseModel):
+    nombre_estudio: str = Field(min_length=2, max_length=150)
     username: str = Field(min_length=3, max_length=50)
     nombres: str = Field(min_length=1, max_length=100)
     apellidos: str = Field(min_length=1, max_length=100)
@@ -28,82 +32,129 @@ class LoginRequest(BaseModel):
     password: str
 
 
-class CuentaCreate(BaseModel):
-    nro_cuenta: str
-    tipo_cuenta_id: int
-    usuario_id: int
+class AuthUserResponse(BaseModel):
+    id: int
+    username: str
+    nombres: str
+    apellidos: str
+    role_id: int
+    role: str
+    is_active: bool
+    estudio_id: int
+    estudio_nombre: str
 
 
-# --- REGISTRO DE CUENTA DE USUARIO ---
+# --- REGISTRO DE ESTUDIO + ADMINISTRADOR ---
 @router.post(
     "/register",
     status_code=status.HTTP_201_CREATED,
-    summary="Crear cuenta de usuario"
+    summary="Registrar un estudio y su administrador",
 )
-async def register(data: UserCreate, response: Response, db: asyncpg.Connection = Depends(get_db)):
-    # 1. El username debe ser único
-    existing_user = await db.fetchval('SELECT id FROM "user" WHERE username = $1', data.username)
+async def register(
+    data: RegisterRequest,
+    response: Response,
+    db: asyncpg.Connection = Depends(get_db),
+):
+    """Crea un estudio nuevo, sus roles por defecto y el usuario administrador.
+
+    El username es único a nivel global (el login solo pide username), así que
+    no puede repetirse entre estudios.
+    """
+    nombre_estudio = data.nombre_estudio.strip()
+    if len(nombre_estudio) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El nombre del estudio no puede estar vacío",
+        )
+
+    existing_user = await db.fetchval(
+        'SELECT id FROM "user" WHERE username = $1', data.username
+    )
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="El nombre de usuario ya está registrado",
         )
 
-    # 2. Obtener ID del rol por defecto ('usuario')
-    role_id = await db.fetchval("SELECT id FROM rol WHERE name = $1", "usuario")
-    if role_id is None:
+    try:
+        async with db.transaction():
+            estudio_id = await db.fetchval(
+                "INSERT INTO estudio (nombre) VALUES ($1) RETURNING id",
+                nombre_estudio,
+            )
+
+            role_ids: dict[str, int] = {}
+            for role_name in ROLES_POR_DEFECTO:
+                role_ids[role_name] = await db.fetchval(
+                    "INSERT INTO rol (estudio_id, name) VALUES ($1, $2) RETURNING id",
+                    estudio_id,
+                    role_name,
+                )
+
+            row = await db.fetchrow(
+                """
+                INSERT INTO "user"
+                    (estudio_id, username, nombres, apellidos, password, role_id)
+                VALUES ($1, $2, $3, $4, $5, $6)
+                RETURNING id, username, nombres, apellidos, role_id, is_active, estudio_id
+                """,
+                estudio_id,
+                data.username,
+                data.nombres,
+                data.apellidos,
+                hash_password(data.password),
+                role_ids["administrador"],
+            )
+    except asyncpg.UniqueViolationError:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="No existe el rol por defecto 'usuario'. Ejecuta el seed inicial.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El nombre de usuario ya está registrado",
         )
 
-    # 3. Insertar el usuario con la contraseña hasheada
-    insert_query = """
-        INSERT INTO "user" (username, nombres, apellidos, password, role_id)
-        VALUES ($1, $2, $3, $4, $5)
-        RETURNING id, username, nombres, apellidos, is_active
-    """
-    row = await db.fetchrow(
-        insert_query,
-        data.username,
-        data.nombres,
-        data.apellidos,
-        hash_password(data.password),
-        role_id,
+    user = dict(row)
+    token = create_access_token(
+        {
+            "sub": str(user["id"]),
+            "username": user["username"],
+            "role": "administrador",
+            "estudio_id": estudio_id,
+        }
     )
-    user_data = dict(row)
-    role_name = "usuario"
-
-    # 4. Generar token y asignar cookie
-    token = create_access_token({
-        "sub": str(user_data["id"]),
-        "username": user_data["username"],
-        "role": role_name,
-    })
     set_auth_cookie(response, token)
 
     return {
-        "message": "Cuenta creada exitosamente",
+        "message": "Estudio creado exitosamente",
+        "estudio": {"id": estudio_id, "nombre": nombre_estudio},
         "user": {
-            "id": user_data["id"],
-            "username": user_data["username"],
-            "nombres": user_data["nombres"],
-            "apellidos": user_data["apellidos"],
-            "role": role_name,
-        }
+            "id": user["id"],
+            "username": user["username"],
+            "nombres": user["nombres"],
+            "apellidos": user["apellidos"],
+            "role_id": user["role_id"],
+            "role": "administrador",
+            "is_active": user["is_active"],
+            "estudio_id": estudio_id,
+            "estudio_nombre": nombre_estudio,
+        },
     }
 
 
 # --- LOGIN ---
 @router.post("/login", summary="Iniciar sesión (JWT en cookie)")
 async def login(
-    data: LoginRequest, response: Response, db: asyncpg.Connection = Depends(get_db)
+    data: LoginRequest,
+    response: Response,
+    db: asyncpg.Connection = Depends(get_db),
 ):
-    # Consulta uniendo la tabla "user" y "rol" para traer el nombre del rol directamente
     query = """
-        SELECT u.id, u.username, u.nombres, u.apellidos, u.password, u.is_active, r.name as role_name
+        SELECT u.id, u.username, u.nombres, u.apellidos, u.password,
+               u.is_active, u.role_id, u.estudio_id,
+               r.name AS role_name,
+               e.nombre AS estudio_nombre,
+               e.is_active AS estudio_activo
         FROM "user" u
-        JOIN rol r ON u.role_id = r.id
+        JOIN rol r ON r.id = u.role_id AND r.estudio_id = u.estudio_id
+        JOIN estudio e ON e.id = u.estudio_id
         WHERE u.username = $1
     """
     row = await db.fetchrow(query, data.username)
@@ -119,22 +170,38 @@ async def login(
             status_code=status.HTTP_403_FORBIDDEN, detail="Cuenta desactivada"
         )
 
-    token = create_access_token({
-        "sub": str(row["id"]),
-        "username": row["username"],
-        "role": row["role_name"]
-    })
+    if not row["estudio_activo"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Estudio desactivado"
+        )
+
+    token = create_access_token(
+        {
+            "sub": str(row["id"]),
+            "username": row["username"],
+            "role": row["role_name"],
+            "estudio_id": row["estudio_id"],
+        }
+    )
     set_auth_cookie(response, token)
 
     return {
         "message": "Login exitoso",
+        "estudio": {
+            "id": row["estudio_id"],
+            "nombre": row["estudio_nombre"],
+        },
         "user": {
             "id": row["id"],
             "username": row["username"],
             "nombres": row["nombres"],
             "apellidos": row["apellidos"],
+            "role_id": row["role_id"],
             "role": row["role_name"],
-        }
+            "is_active": row["is_active"],
+            "estudio_id": row["estudio_id"],
+            "estudio_nombre": row["estudio_nombre"],
+        },
     }
 
 
@@ -146,6 +213,10 @@ async def logout(response: Response):
 
 
 # --- USUARIO ACTUAL ---
-@router.get("/me", summary="Usuario autenticado desde la cookie")
+@router.get(
+    "/me",
+    response_model=AuthUserResponse,
+    summary="Usuario autenticado desde la cookie",
+)
 async def me(current_user: dict = Depends(get_current_user)):
     return current_user

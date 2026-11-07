@@ -1,6 +1,6 @@
 import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 from database.database import get_db
 from services.security import hash_password, require_role
@@ -12,8 +12,11 @@ router = APIRouter(prefix="/usuarios", tags=["Usuarios"])
 class RoleResponse(BaseModel):
     id: int
     name: str
+    is_active: bool = True
 
-    model_config = ConfigDict(from_attributes=True)
+
+class RoleCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=50)
 
 
 class UsuarioResponse(BaseModel):
@@ -24,8 +27,7 @@ class UsuarioResponse(BaseModel):
     role_id: int
     role: str | None = None
     is_active: bool = True
-
-    model_config = ConfigDict(from_attributes=True)
+    estudio_id: int
 
 
 class UsuarioCreate(BaseModel):
@@ -41,140 +43,256 @@ class UsuarioUpdate(BaseModel):
     apellidos: str | None = Field(default=None, min_length=1, max_length=100)
     role_id: int | None = None
     is_active: bool | None = None
+    password: str | None = Field(default=None, min_length=6, max_length=128)
 
 
 #### ENDPOINTS ####
-@router.get("/roles", response_model=list[RoleResponse], summary="Listar roles disponibles")
+# Las rutas estáticas (/roles) deben declararse antes de /{usuario_id};
+# de lo contrario FastAPI intenta convertir "roles" a int y responde 422.
+@router.get(
+    "/roles",
+    response_model=list[RoleResponse],
+    summary="Listar los roles del estudio",
+)
 async def listar_roles(
     current_user: dict = Depends(require_role("administrador")),
-    db: asyncpg.Connection = Depends(get_db)
+    db: asyncpg.Connection = Depends(get_db),
 ):
-    rows = await db.fetch("SELECT id, name FROM rol ORDER BY id")
+    rows = await db.fetch(
+        """
+        SELECT id, name, is_active
+        FROM rol
+        WHERE estudio_id = $1
+        ORDER BY id
+        """,
+        current_user["estudio_id"],
+    )
     return [dict(r) for r in rows]
 
 
-@router.get("/", response_model=list[UsuarioResponse], summary="Listar usuarios (administrador)")
+@router.post(
+    "/roles",
+    response_model=RoleResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Crear un rol propio del estudio",
+)
+async def crear_rol(
+    data: RoleCreate,
+    current_user: dict = Depends(require_role("administrador")),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    name = data.name.strip().lower()
+    if len(name) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El nombre del rol debe tener al menos 2 caracteres",
+        )
+
+    try:
+        row = await db.fetchrow(
+            """
+            INSERT INTO rol (estudio_id, name)
+            VALUES ($1, $2)
+            RETURNING id, name, is_active
+            """,
+            current_user["estudio_id"],
+            name,
+        )
+    except asyncpg.UniqueViolationError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ya existe un rol con ese nombre en el estudio",
+        )
+
+    return dict(row)
+
+
+@router.get(
+    "/",
+    response_model=list[UsuarioResponse],
+    summary="Listar usuarios del estudio (administrador)",
+)
 async def listar_usuarios(
     current_user: dict = Depends(require_role("administrador")),
-    db: asyncpg.Connection = Depends(get_db)
+    db: asyncpg.Connection = Depends(get_db),
 ):
     query = """
-        SELECT u.id, u.username, u.nombres, u.apellidos, u.role_id, r.name as role, u.is_active
+        SELECT u.id, u.username, u.nombres, u.apellidos, u.role_id,
+               r.name AS role, u.is_active, u.estudio_id
         FROM "user" u
-        JOIN rol r ON u.role_id = r.id
+        JOIN rol r ON r.id = u.role_id AND r.estudio_id = u.estudio_id
+        WHERE u.estudio_id = $1
         ORDER BY u.id
     """
-    rows = await db.fetch(query)
+    rows = await db.fetch(query, current_user["estudio_id"])
     return [dict(r) for r in rows]
 
 
-@router.post("/", response_model=UsuarioResponse, status_code=status.HTTP_201_CREATED,
-             summary="Crear usuario y asignarle rol (administrador)")
+@router.post(
+    "/",
+    response_model=UsuarioResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Crear usuario y asignarle un rol del estudio (administrador)",
+)
 async def crear_usuario(
     data: UsuarioCreate,
     current_user: dict = Depends(require_role("administrador")),
-    db: asyncpg.Connection = Depends(get_db)
+    db: asyncpg.Connection = Depends(get_db),
 ):
-    """El administrador crea usuarios con el rol que él elija."""
+    """El administrador crea usuarios solo dentro de su propio estudio."""
 
-    # 1. Verificar si el username ya existe
-    existing = await db.fetchval('SELECT id FROM "user" WHERE username = $1', data.username)
-    if existing:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="El nombre de usuario ya está registrado")
+    estudio_id = current_user["estudio_id"]
 
-    # 2. Verificar que el rol exista
-    role_name = await db.fetchval("SELECT name FROM rol WHERE id = $1", data.role_id)
-    if not role_name:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="Rol inválido")
-
-    # 3. Insertar usuario y retornar sus datos con el rol unido
-    insert_query = """
-        INSERT INTO "user" (username, nombres, apellidos, password, role_id)
-        VALUES ($1, $2, $3, $4, $5)
-        RETURNING id, username, nombres, apellidos, role_id, is_active
-    """
-    row = await db.fetchrow(
-        insert_query,
-        data.username,
-        data.nombres,
-        data.apellidos,
-        hash_password(data.password),
-        data.role_id
+    role_name = await db.fetchval(
+        "SELECT name FROM rol WHERE id = $1 AND estudio_id = $2",
+        data.role_id,
+        estudio_id,
     )
+    if not role_name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Rol inválido para este estudio",
+        )
 
-    user_dict = dict(row)
-    user_dict["role"] = role_name
-    return user_dict
+    try:
+        row = await db.fetchrow(
+            """
+            INSERT INTO "user"
+                (estudio_id, username, nombres, apellidos, password, role_id)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING id, username, nombres, apellidos, role_id, is_active, estudio_id
+            """,
+            estudio_id,
+            data.username,
+            data.nombres,
+            data.apellidos,
+            hash_password(data.password),
+            data.role_id,
+        )
+    except asyncpg.UniqueViolationError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El nombre de usuario ya está registrado",
+        )
+
+    user = dict(row)
+    user["role"] = role_name
+    return user
 
 
-@router.patch("/{usuario_id}", response_model=UsuarioResponse,
-              summary="Cambiar rol o activación de un usuario (administrador)")
+@router.patch(
+    "/{usuario_id}",
+    response_model=UsuarioResponse,
+    summary="Editar datos, rol, estado o contraseña de un usuario (administrador)",
+)
 async def actualizar_usuario(
     usuario_id: int,
     data: UsuarioUpdate,
     current_user: dict = Depends(require_role("administrador")),
-    db: asyncpg.Connection = Depends(get_db)
+    db: asyncpg.Connection = Depends(get_db),
 ):
-    # 1. Obtener usuario actual y su rol
-    query = """
-        SELECT u.id, u.username, u.nombres, u.apellidos, u.role_id, u.is_active, r.name as role
+    estudio_id = current_user["estudio_id"]
+
+    user_row = await db.fetchrow(
+        """
+        SELECT u.id, u.username, u.nombres, u.apellidos, u.role_id,
+               u.is_active, r.name AS role
         FROM "user" u
-        JOIN rol r ON u.role_id = r.id
-        WHERE u.id = $1
-    """
-    user_row = await db.fetchrow(query, usuario_id)
+        JOIN rol r ON r.id = u.role_id AND r.estudio_id = u.estudio_id
+        WHERE u.id = $1 AND u.estudio_id = $2
+        """,
+        usuario_id,
+        estudio_id,
+    )
     if not user_row:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuario no encontrado",
+        )
 
-    # Preparar valores actuales para actualizar condicionalmente
     nombres = data.nombres if data.nombres is not None else user_row["nombres"]
-    apellidos = data.apellidos if data.apellidos is not None else user_row["apellidos"]
+    apellidos = (
+        data.apellidos if data.apellidos is not None else user_row["apellidos"]
+    )
     role_id = data.role_id if data.role_id is not None else user_row["role_id"]
-    is_active = data.is_active if data.is_active is not None else user_row["is_active"]
+    is_active = (
+        data.is_active if data.is_active is not None else user_row["is_active"]
+    )
 
-    # Validar cambio de rol si viene en el payload
     role_name = user_row["role"]
     if data.role_id is not None and data.role_id != user_row["role_id"]:
-        role_name = await db.fetchval("SELECT name FROM rol WHERE id = $1", data.role_id)
+        role_name = await db.fetchval(
+            "SELECT name FROM rol WHERE id = $1 AND estudio_id = $2",
+            data.role_id,
+            estudio_id,
+        )
         if not role_name:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Rol inválido")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Rol inválido para este estudio",
+            )
 
-    # Validar autorestringido de desactivación
-    print(current_user)
-    if data.is_active is False and usuario_id == int(current_user["id"]):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="No puedes desactivar tu propia cuenta")
+    es_mi_cuenta = usuario_id == int(current_user["id"])
+    if es_mi_cuenta and data.is_active is False:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No puedes desactivar tu propia cuenta",
+        )
+    if es_mi_cuenta and str(role_name).lower() != "administrador":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No puedes quitarte el rol administrador",
+        )
 
-    # Ejecutar actualización en BD
-    update_query = """
+    password_hash = hash_password(data.password) if data.password else None
+
+    updated_row = await db.fetchrow(
+        """
         UPDATE "user"
-        SET nombres = $1, apellidos = $2, role_id = $3, is_active = $4
-        WHERE id = $5
-        RETURNING id, username, nombres, apellidos, role_id, is_active
-    """
-    updated_row = await db.fetchrow(update_query, nombres, apellidos, role_id, is_active, usuario_id)
+        SET nombres = $1,
+            apellidos = $2,
+            role_id = $3,
+            is_active = $4,
+            password = COALESCE($5, password)
+        WHERE id = $6 AND estudio_id = $7
+        RETURNING id, username, nombres, apellidos, role_id, is_active, estudio_id
+        """,
+        nombres,
+        apellidos,
+        role_id,
+        is_active,
+        password_hash,
+        usuario_id,
+        estudio_id,
+    )
 
     result = dict(updated_row)
     result["role"] = role_name
     return result
 
 
-@router.get("/{usuario_id}", response_model=UsuarioResponse, summary="Obtener usuario por ID")
+@router.get(
+    "/{usuario_id}",
+    response_model=UsuarioResponse,
+    summary="Obtener un usuario del estudio por ID",
+)
 async def get_usuario_by_id(
     usuario_id: int,
     current_user: dict = Depends(require_role("administrador")),
-    db: asyncpg.Connection = Depends(get_db)
+    db: asyncpg.Connection = Depends(get_db),
 ):
     query = """
-        SELECT u.id, u.username, u.nombres, u.apellidos, u.role_id, r.name as role, u.is_active
+        SELECT u.id, u.username, u.nombres, u.apellidos, u.role_id,
+               r.name AS role, u.is_active, u.estudio_id
         FROM "user" u
-        JOIN rol r ON u.role_id = r.id
-        WHERE u.id = $1
+        JOIN rol r ON r.id = u.role_id AND r.estudio_id = u.estudio_id
+        WHERE u.id = $1 AND u.estudio_id = $2
     """
-    row = await db.fetchrow(query, usuario_id)
+    row = await db.fetchrow(query, usuario_id, current_user["estudio_id"])
     if not row:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
-        
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuario no encontrado",
+        )
+
     return dict(row)
