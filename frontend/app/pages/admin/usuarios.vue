@@ -4,14 +4,14 @@ import { getPaginationRowModel } from '@tanstack/table-core'
 import type { UsuarioSistema } from '~/types'
 
 definePageMeta({
-  roles: ["administrador"]
+  roles: ['administrador']
 })
 
 const UButton = resolveComponent('UButton')
 const UBadge = resolveComponent('UBadge')
 const UDropdownMenu = resolveComponent('UDropdownMenu')
 
-const config = useRuntimeConfig()
+const api = useApi()
 const toast = useToast()
 const table = useTemplateRef('table')
 
@@ -25,25 +25,21 @@ const usuarioSel = ref<UsuarioSistema | null>(null)
 const isEditOpen = ref(false)
 const isRolOpen = ref(false)
 
-function openEdit(row: UsuarioSistema) {
-  usuarioSel.value = row.original
+function openEdit(usuario: UsuarioSistema) {
+  usuarioSel.value = usuario
   isEditOpen.value = true
 }
 
-function openRol(row: UsuarioSistema) {
-  usuarioSel.value = row.original
+function openRol(usuario: UsuarioSistema) {
+  usuarioSel.value = usuario
   isRolOpen.value = true
 }
 
 async function toggleActivo(usuario: UsuarioSistema) {
   try {
-    await $fetch(`${config.public.apiBase}/usuarios/${usuario.original.id}`, {
-      method: 'PATCH',
-      credentials: 'include',
-      body: { is_active: !usuario.original.is_active }
-    })
+    await api.patch(`/usuarios/${usuario.id}`, { is_active: !usuario.is_active })
     toast.add({
-      title: usuario.original.is_active ? 'Usuario desactivado' : 'Usuario activado',
+      title: usuario.is_active ? 'Usuario desactivado' : 'Usuario activado',
       color: 'neutral'
     })
     refresh()
@@ -57,30 +53,28 @@ async function toggleActivo(usuario: UsuarioSistema) {
   }
 }
 
-function getRowItems(row: UsuarioSistema): DropdownMenuItem[][] {
-  const esMiCuenta = row.id === me.value?.id
-
-  console.log(row)
+function getRowItems(usuario: UsuarioSistema): DropdownMenuItem[][] {
+  const esMiCuenta = usuario.id === me.value?.id
 
   return [[
     {
       label: 'Editar datos',
       icon: 'i-lucide-user-pen',
-      onSelect: () => openEdit(row)
+      onSelect: () => openEdit(usuario)
     },
     {
       label: 'Cambiar rol',
       icon: 'i-lucide-shield',
-      onSelect: () => openRol(row)
+      onSelect: () => openRol(usuario)
     }
   ], [
     {
-      label: row.original.is_active ? 'Desactivar' : 'Activar',
-      icon: row.original.is_active ? 'i-lucide-user-x' : 'i-lucide-user-check',
-      color: row.original.is_active ? 'error' : 'success',
+      label: usuario.is_active ? 'Desactivar' : 'Activar',
+      icon: usuario.is_active ? 'i-lucide-user-x' : 'i-lucide-user-check',
+      color: usuario.is_active ? 'error' : 'success',
       disabled: esMiCuenta,
       title: esMiCuenta ? 'No puedes desactivar tu propia cuenta' : undefined,
-      onSelect: () => toggleActivo(row)
+      onSelect: () => toggleActivo(usuario)
     }
   ]]
 }
@@ -115,7 +109,7 @@ const columns: TableColumn<UsuarioSistema>[] = [
         UDropdownMenu,
         {
           content: { align: 'end' },
-          items: getRowItems(row)
+          items: getRowItems(row.original)
         },
         () => h(UButton, {
           'icon': 'i-lucide-ellipsis-vertical',
@@ -141,7 +135,10 @@ const pagination = ref({ pageIndex: 0, pageSize: 10 })
         </template>
 
         <template #right>
-          <UsuarioAddModal @created="refresh()" />
+          <div class="flex items-center gap-2">
+            <UsuarioRolesModal />
+            <UsuarioAddModal @created="refresh()" />
+          </div>
         </template>
       </UDashboardNavbar>
     </template>
@@ -149,8 +146,9 @@ const pagination = ref({ pageIndex: 0, pageSize: 10 })
     <template #body>
       <div class="flex flex-col gap-4">
         <p class="text-sm text-muted">
-          Crea usuarios, asígnales roles y actívalos o desactívalos. Usa el menú de
-          acciones de cada fila para editar sus datos o cambiar su rol.
+          Personal de <strong>{{ me?.estudio_nombre }}</strong>. Crea usuarios,
+          asígnales roles y actívalos o desactívalos. Usa el menú de acciones de
+          cada fila para editar sus datos, cambiar su rol o resetear su contraseña.
         </p>
 
         <UTable

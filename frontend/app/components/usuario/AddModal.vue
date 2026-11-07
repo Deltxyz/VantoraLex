@@ -3,7 +3,7 @@ import * as z from 'zod'
 import type { FormSubmitEvent } from '@nuxt/ui'
 import type { Rol } from '~/types'
 
-const config = useRuntimeConfig()
+const api = useApi()
 const toast = useToast()
 
 const schema = z.object({
@@ -20,25 +20,29 @@ const state = reactive<Partial<Schema>>({})
 
 const emit = defineEmits<{ created: [] }>()
 
-// Lista de roles disponibles (solo admin)
-const { data: roles } = await useFetch<Rol[]>(`${config.public.apiBase}/usuarios/roles`, {
-  lazy: true,
-  credentials: 'include',
-  headers: useRequestHeaders(['cookie']) as Record<string, string>
+// Lista de roles del estudio (se recarga al abrir el modal)
+const roles = ref<Rol[]>([])
+
+async function cargarRoles() {
+  try {
+    roles.value = await api.get<Rol[]>('/usuarios/roles')
+  } catch {
+    roles.value = []
+  }
+}
+
+watch(open, (isOpen) => {
+  if (isOpen) cargarRoles()
 })
 
-const rolItems = computed(() => (roles.value || []).map(r => ({
+const rolItems = computed(() => roles.value.map(r => ({
   label: r.name,
   value: r.id
 })))
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
   try {
-    await $fetch(`${config.public.apiBase}/usuarios/`, {
-      credentials: 'include',
-      method: 'POST',
-      body: event.data
-    })
+    await api.post('/usuarios/', event.data)
     toast.add({ title: 'Usuario creado', description: `Rol asignado correctamente`, color: 'success' })
     emit('created')
     open.value = false

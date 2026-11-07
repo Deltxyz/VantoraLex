@@ -17,6 +17,27 @@ export interface UsuarioSistema {
   role_id: number
   role: string | null
   is_active: boolean
+  estudio_id: number
+}
+
+export interface AuthUser {
+  id: number
+  username: string
+  nombres: string
+  apellidos: string
+  role_id: number
+  role: string
+  is_active: boolean
+  estudio_id: number
+  estudio_nombre: string
+}
+
+export interface RegistroPayload {
+  nombre_estudio: string
+  username: string
+  nombres: string
+  apellidos: string
+  password: string
 }
 
 export interface User {

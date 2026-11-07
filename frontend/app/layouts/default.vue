@@ -8,18 +8,15 @@ const toast = useToast()
 
 const open = ref(false)
 
-// Usuario/rol compartidos (una sola petición /me vía useAuth)
-const { user } = useAuth()
-
 const links = computed<NavigationMenuItem[][]>(() => {
-  return NAV_ITEMS.map(group => 
+  return NAV_ITEMS.map(group =>
     group.map(item => ({
-        label: item.label,
-        icon: item.icon,
-        to: item.to,
-        onSelect: () => { open.value = false }
-      }))
-  ).filter(group => group.length > 0) // Elimina grupos que se hayan quedado vacíos según el rol
+      label: item.label,
+      icon: item.icon,
+      to: item.to,
+      onSelect: () => { open.value = false }
+    }))
+  ).filter(group => group.length > 0)
 })
 
 const groups = computed(() => [{
@@ -95,7 +92,7 @@ onMounted(async () => {
           popover
         />
 
-        <USeparator :label="collapsed ? '.' : 'ADMIN'" v-if="links.length > 1" />
+        <USeparator v-if="links.length > 1" :label="collapsed ? '.' : 'ADMIN'" />
 
         <UNavigationMenu
           :collapsed="collapsed"
@@ -104,7 +101,6 @@ onMounted(async () => {
           tooltip
           popover
         />
-
       </template>
 
       <template #footer="{ collapsed }">

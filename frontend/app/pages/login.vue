@@ -5,6 +5,7 @@ import type { FormSubmitEvent, AuthFormField } from '@nuxt/ui'
 
 const toast = useToast()
 const router = useRouter()
+const route = useRoute()
 
 definePageMeta({
   layout: false
@@ -20,7 +21,7 @@ const fields: AuthFormField[] = [{
   required: true
 }, {
   name: 'password',
-  label: 'Password',
+  label: 'Contraseña',
   type: 'password',
   placeholder: 'Ingrese su contraseña',
   required: true
@@ -48,17 +49,17 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       icon: 'i-lucide-circle-check'
     })
 
-    await router.push('/')
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+    await router.push(redirect)
   } catch (error) {
     toast.add({
       title: 'Error de autenticación',
-      description: 'Credenciales incorrectas',
+      description: apiErrorDetail(error, 'Credenciales incorrectas'),
       color: 'error',
       icon: 'i-lucide-circle-x'
     })
   }
 }
-
 </script>
 
 <template>
@@ -77,9 +78,12 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
         <!-- <template #validation>
           <UAlert color="error" icon="i-lucide-info" title="Error signing in" />
         </template> -->
-        <!-- <template #footer>
-          By signing in, you agree to our <ULink to="#" class="text-primary font-medium">Terms of Service</ULink>.
-        </template> -->
+        <template #footer>
+          ¿Aún no tienes cuenta?
+          <ULink to="/register" class="text-primary font-medium">
+            Registra tu estudio
+          </ULink>
+        </template>
       </UAuthForm>
     </UPageCard>
   </div>

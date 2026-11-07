@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // app/components/usuario/EditModal.vue
-// Edita los nombres/apellidos de un usuario existente.
+// Edita nombres/apellidos y permite resetear la contraseña de un usuario.
 import * as z from 'zod'
 import type { FormSubmitEvent } from '@nuxt/ui'
 import type { UsuarioSistema } from '~/types'
@@ -13,14 +13,18 @@ const emit = defineEmits<{
   updated: []
 }>()
 
-const config = useRuntimeConfig()
+const api = useApi()
 const toast = useToast()
 
 const open = defineModel<boolean>('open', { default: false })
 
 const schema = z.object({
   nombres: z.string().min(1, 'Ingresa los nombres').max(100),
-  apellidos: z.string().min(1, 'Ingresa los apellidos').max(100)
+  apellidos: z.string().min(1, 'Ingresa los apellidos').max(100),
+  password: z.union([
+    z.literal(''),
+    z.string().min(6, 'Mínimo 6 caracteres').max(128)
+  ]).optional()
 })
 type Schema = z.output<typeof schema>
 
@@ -31,16 +35,21 @@ watch(open, (isOpen) => {
   if (isOpen) {
     state.nombres = props.user.nombres
     state.apellidos = props.user.apellidos
+    state.password = ''
   }
 })
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
   try {
-    await $fetch(`${config.public.apiBase}/usuarios/${props.user.id}`, {
-      credentials: 'include',
-      method: 'PATCH',
-      body: event.data
-    })
+    const payload: { nombres: string, apellidos: string, password?: string } = {
+      nombres: event.data.nombres,
+      apellidos: event.data.apellidos
+    }
+    if (event.data.password) {
+      payload.password = event.data.password
+    }
+
+    await api.patch(`/usuarios/${props.user.id}`, payload)
     toast.add({
       title: 'Usuario actualizado',
       description: `${event.data.nombres} ${event.data.apellidos} guardado correctamente`,
@@ -65,12 +74,25 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     :description="`Editando datos de ${user.username}`"
   >
     <template #body>
-      <UForm :schema="schema" :state="state" class="space-y-4" @submit="onSubmit">
+      <UForm
+        :schema="schema"
+        :state="state"
+        class="space-y-4"
+        @submit="onSubmit"
+      >
         <UFormField label="Nombres" name="nombres">
           <UInput v-model="state.nombres" class="w-full" placeholder="nombres" />
         </UFormField>
         <UFormField label="Apellidos" name="apellidos">
           <UInput v-model="state.apellidos" class="w-full" placeholder="apellidos" />
+        </UFormField>
+        <UFormField label="Nueva contraseña" name="password">
+          <UInput
+            v-model="state.password"
+            type="password"
+            class="w-full"
+            placeholder="Dejar vacío para no cambiarla"
+          />
         </UFormField>
         <div class="flex justify-end gap-2">
           <UButton

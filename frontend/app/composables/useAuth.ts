@@ -1,25 +1,30 @@
 // app/composables/useAuth.ts
-import type { UsuarioSistema } from '~/types'
+import type { AuthUser, RegistroPayload } from '~/types'
 
 export const useAuth = () => {
-  const user = useState<UsuarioSistema | null>('auth.user', () => null)
+  const user = useState<AuthUser | null>('auth.user', () => null)
   const isAuthenticated = computed(() => !!user.value)
-  
+
   // Usamos nuestro composable personalizado
   const api = useApi()
 
   const fetchUser = async () => {
     try {
       // Ya no necesitas poner credentials: 'include' ni la URL completa
-      user.value = await api.get<UsuarioSistema>('/auth/me')
+      user.value = await api.get<AuthUser>('/auth/me')
     } catch {
       console.log('No se pudo autenticar')
       user.value = null
     }
   }
 
-  const login = async (credentials: { username: string; password: string }) => {
+  const login = async (credentials: { username: string, password: string }) => {
     await api.post('/auth/login', credentials)
+    await fetchUser()
+  }
+
+  const register = async (payload: RegistroPayload) => {
+    await api.post('/auth/register', payload)
     await fetchUser()
   }
 
@@ -28,5 +33,5 @@ export const useAuth = () => {
     user.value = null
   }
 
-  return { user, isAuthenticated, fetchUser, login, logout }
+  return { user, isAuthenticated, fetchUser, login, register, logout }
 }

@@ -24,13 +24,14 @@ const usuarios = await api.get<Usuario[]>('/usuarios')
 Gestiona el estado global de autenticación del usuario actual.
 
 * Estado reactivo:
-* `user`: `Ref<UsuarioSistema | null>` (Datos del usuario autenticado)
+* `user`: `Ref<AuthUser | null>` (usuario autenticado + `estudio_id` y `estudio_nombre`)
 * `isAuthenticated`: `ComputedRef<boolean>` (Si hay sesión activa)
 
 
 * Métodos:
 * `fetchUser()`: Carga el usuario actual (`/auth/me`) y actualiza el estado.
 * `login(credentials)`: Hace POST a `/auth/login` y luego ejecuta `fetchUser()`.
+* `register(payload)`: Crea un estudio nuevo y su administrador (`/auth/register`) y ejecuta `fetchUser()`.
 * `logout()`: Cierra sesión (`/auth/logout`) y limpia el estado a `null`.
 
 
@@ -41,9 +42,23 @@ const { login, isAuthenticated, user } = useAuth()
 
 await login({ username: 'admin', password: '123' })
 if (isAuthenticated.value) {
-  console.log(user.value?.nombres)
+  console.log(user.value?.nombres, user.value?.estudio_nombre)
 }
 
+```
+
+Para registrar un estudio nuevo:
+
+```typescript
+const { register } = useAuth()
+
+await register({
+  nombre_estudio: 'Estudio Jurídico Pérez',
+  nombres: 'Ana',
+  apellidos: 'Pérez',
+  username: 'aperez',
+  password: 'secreto123'
+})
 ```
 
 # Reglas

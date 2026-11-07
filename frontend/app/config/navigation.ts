@@ -13,7 +13,7 @@ export const NAV_ITEMS: NavItem[][] = [
       label: 'Home',
       icon: 'i-lucide-house',
       to: '/',
-      roles: ["usuario", "administrador"]
+      roles: ['administrador', 'abogado', 'asistente']
     },
     {
       label: 'Cuentas',
@@ -26,7 +26,7 @@ export const NAV_ITEMS: NavItem[][] = [
       icon: 'i-lucide-arrow-left-right',
       to: '/movimientos',
       roles: null
-    }, 
+    }
   ],
   [
     {
@@ -34,7 +34,6 @@ export const NAV_ITEMS: NavItem[][] = [
       icon: 'i-lucide-users',
       to: '/admin/usuarios',
       roles: ['administrador']
-    }    
-  ],
+    }
+  ]
 ]
-

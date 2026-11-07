@@ -10,35 +10,41 @@ const emit = defineEmits<{
   updated: []
 }>()
 
-const config = useRuntimeConfig()
+const api = useApi()
 const toast = useToast()
 
 const open = defineModel<boolean>('open', { default: false })
 
 const selectedRoleId = ref<number | undefined>(undefined)
+const roles = ref<Rol[]>([])
 
-const { data: roles } = await useApiFetch<Rol[]>('/usuarios/roles', {
-  lazy: true
-})
+async function cargarRoles() {
+  try {
+    roles.value = await api.get<Rol[]>('/usuarios/roles')
+  } catch {
+    roles.value = []
+  }
+}
 
-const rolItems = computed(() => (roles.value || []).map(r => ({
+const rolItems = computed(() => roles.value.map(r => ({
   label: r.name,
   value: r.id
 })))
 
-// Al abrir, preselecciona el rol actual del usuario
+// Al abrir, preselecciona el rol actual del usuario y refresca los roles
 watch(open, (isOpen) => {
   if (isOpen) {
     selectedRoleId.value = props.user.role_id
+    cargarRoles()
   }
 })
 
 const rolActual = computed(() =>
-  roles.value?.find(r => r.id === props.user.role_id)?.name ?? props.user.role
+  roles.value.find(r => r.id === props.user.role_id)?.name ?? props.user.role
 )
 
 const rolNuevo = computed(() =>
-  roles.value?.find(r => r.id === selectedRoleId.value)?.name ?? ''
+  roles.value.find(r => r.id === selectedRoleId.value)?.name ?? ''
 )
 
 const sinCambios = computed(() => selectedRoleId.value === props.user.role_id)
@@ -47,10 +53,8 @@ async function confirmarCambio() {
   if (selectedRoleId.value === undefined || sinCambios.value) return
 
   try {
-    await $fetch(`${config.public.apiBase}/usuarios/${props.user.id}`, {
-      credentials: 'include',
-      method: 'PATCH',
-      body: { role_id: selectedRoleId.value }
+    await api.patch(`/usuarios/${props.user.id}`, {
+      role_id: selectedRoleId.value
     })
     toast.add({
       title: 'Rol actualizado',

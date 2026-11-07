@@ -3,7 +3,7 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 
 const router = useRouter()
-const { user, logout } = useAuth() 
+const { user, logout } = useAuth()
 
 defineProps<{
   collapsed?: boolean
