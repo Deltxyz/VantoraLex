@@ -40,6 +40,82 @@ export interface RegistroPayload {
   password: string
 }
 
+export type ExpedienteEstado = 'activo' | 'archivado'
+
+export interface Expediente {
+  id: number
+  codigo: string
+  cliente: string
+  materia: string
+  juzgado: string
+  estado: ExpedienteEstado
+  plazos_pendientes: number
+  proximo_vencimiento: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ExpedientePayload {
+  codigo: string
+  cliente: string
+  materia: string
+  juzgado: string
+  estado: ExpedienteEstado
+}
+
+export type PlazoTipo = 'apelacion' | 'contestacion' | 'demanda' | 'audiencia' | 'otro'
+export type PlazoEstado = 'pendiente' | 'cumplido'
+export type PlazoPrioridad = 'vencido' | 'critico' | 'proximo' | 'normal' | 'cumplido'
+
+export interface Plazo {
+  id: number
+  estudio_id: number
+  expediente_id: number
+  expediente_codigo: string
+  expediente_cliente: string
+  descripcion: string
+  tipo: PlazoTipo
+  fecha_vencimiento: string
+  estado: PlazoEstado
+  responsable_id: number | null
+  responsable: string | null
+  dias_restantes: number
+  prioridad: PlazoPrioridad
+  created_at: string
+  updated_at: string
+}
+
+export interface Responsable {
+  id: number
+  nombres: string
+  apellidos: string
+  role: string
+}
+
+export type ActuacionTipo
+  = | 'demanda'
+    | 'contestacion'
+    | 'escrito'
+    | 'resolucion'
+    | 'audiencia'
+    | 'notificacion'
+    | 'otro'
+
+export interface Actuacion {
+  id: number
+  estudio_id: number
+  expediente_id: number
+  expediente_codigo: string
+  expediente_cliente: string
+  fecha: string
+  tipo: ActuacionTipo
+  descripcion: string
+  responsable_id: number | null
+  responsable: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface User {
   id: number
   name: string

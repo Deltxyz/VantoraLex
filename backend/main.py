@@ -2,31 +2,19 @@
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from decouple import config
-# from database.database import engine, Base, SessionLocal
-# from database.seed import seed_initial_data
 from contextlib import asynccontextmanager
 from database.database import init_db, close_db
 import uvicorn
+from routers.actuaciones import router as actuaciones_router
 from routers.auth import router as auth_router
+from routers.expedientes import router as expedientes_router
+from routers.plazos import router as plazos_router
 from routers.usuarios import router as usuarios_router
 from services.security import require_role
 
 
 def main():
     print("Hello from backend!")
-
-
-# Inicialización directa al arrancar el script (fuera de rutas).
-# Las migraciones son idempotentes: se ejecutan siempre; el seed solo con INIT_DB=True.
-# print("-> Comprobando esquema de la base de datos...")
-# db_init = SessionLocal()
-# try:
-#     if config("INIT_DB", default=False, cast=bool):
-#         Base.metadata.create_all(bind=engine)
-#         print("-> Cargando seeders...")
-#         seed_initial_data(db_init)
-# finally:
-#     db_init.close()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -57,6 +45,9 @@ app.add_middleware(
 
 app.include_router(auth_router, prefix="/api/v1", tags=["Auth & Cuentas"])
 app.include_router(usuarios_router, prefix="/api/v1", tags=["Usuarios"])
+app.include_router(expedientes_router, prefix="/api/v1", tags=["Expedientes"])
+app.include_router(plazos_router, prefix="/api/v1", tags=["Plazos fatales"])
+app.include_router(actuaciones_router, prefix="/api/v1", tags=["Actuaciones"])
 
 
 @app.get("/")

@@ -16,16 +16,16 @@ export const NAV_ITEMS: NavItem[][] = [
       roles: ['administrador', 'abogado', 'asistente']
     },
     {
-      label: 'Cuentas',
-      icon: 'i-lucide-credit-card',
-      to: '/cuenta',
-      roles: null
+      label: 'Expedientes',
+      icon: 'i-lucide-folder-open',
+      to: '/expedientes',
+      roles: ['administrador', 'abogado', 'asistente']
     },
     {
-      label: 'Movimientos',
-      icon: 'i-lucide-arrow-left-right',
-      to: '/movimientos',
-      roles: null
+      label: 'Plazos fatales',
+      icon: 'i-lucide-alarm-clock',
+      to: '/plazos',
+      roles: ['administrador', 'abogado', 'asistente']
     }
   ],
   [

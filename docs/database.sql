@@ -33,11 +33,80 @@ CREATE TABLE "user" (
     role_id INT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT fk_user_rol_estudio
-        FOREIGN KEY (role_id, estudio_id) REFERENCES rol(id, estudio_id)
+        FOREIGN KEY (role_id, estudio_id) REFERENCES rol(id, estudio_id),
+    -- Permite que otras tablas del estudio referencien (usuario, estudio) y
+    -- así impedir asignar un responsable de otro estudio.
+    UNIQUE (id, estudio_id)
 );
 
 CREATE INDEX idx_user_estudio ON "user" (estudio_id);
 CREATE INDEX idx_rol_estudio ON rol (estudio_id);
+
+-- Expediente judicial del estudio. Es el soporte de los plazos fatales.
+CREATE TABLE expediente (
+    id SERIAL PRIMARY KEY,
+    estudio_id INT NOT NULL REFERENCES estudio(id) ON DELETE CASCADE,
+    codigo VARCHAR(50) NOT NULL,
+    cliente VARCHAR(150) NOT NULL,
+    materia VARCHAR(100) NOT NULL,
+    juzgado VARCHAR(150) NOT NULL DEFAULT '',
+    estado VARCHAR(20) NOT NULL DEFAULT 'activo'
+        CHECK (estado IN ('activo', 'archivado')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (estudio_id, codigo),
+    UNIQUE (id, estudio_id)
+);
+
+CREATE INDEX idx_expediente_estudio ON expediente (estudio_id);
+
+-- Plazo fatal: el núcleo del producto. La FK compuesta impide que un plazo
+-- apunte a un expediente de otro estudio; el responsable se valida en la API.
+CREATE TABLE plazo (
+    id SERIAL PRIMARY KEY,
+    estudio_id INT NOT NULL REFERENCES estudio(id) ON DELETE CASCADE,
+    expediente_id INT NOT NULL,
+    descripcion VARCHAR(200) NOT NULL,
+    tipo VARCHAR(30) NOT NULL DEFAULT 'otro'
+        CHECK (tipo IN ('apelacion', 'contestacion', 'demanda', 'audiencia', 'otro')),
+    fecha_vencimiento DATE NOT NULL,
+    estado VARCHAR(20) NOT NULL DEFAULT 'pendiente'
+        CHECK (estado IN ('pendiente', 'cumplido')),
+    responsable_id INT REFERENCES "user"(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT fk_plazo_expediente_estudio
+        FOREIGN KEY (expediente_id, estudio_id)
+        REFERENCES expediente(id, estudio_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_plazo_estudio_vencimiento ON plazo (estudio_id, fecha_vencimiento);
+CREATE INDEX idx_plazo_expediente ON plazo (expediente_id);
+
+-- Historial de actuaciones: memoria cronológica del expediente.
+CREATE TABLE actuacion (
+    id SERIAL PRIMARY KEY,
+    estudio_id INT NOT NULL REFERENCES estudio(id) ON DELETE CASCADE,
+    expediente_id INT NOT NULL,
+    fecha DATE NOT NULL,
+    tipo VARCHAR(30) NOT NULL DEFAULT 'otro'
+        CHECK (
+            tipo IN (
+                'demanda', 'contestacion', 'escrito', 'resolucion',
+                'audiencia', 'notificacion', 'otro'
+            )
+        ),
+    descripcion VARCHAR(500) NOT NULL,
+    responsable_id INT REFERENCES "user"(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT fk_actuacion_expediente_estudio
+        FOREIGN KEY (expediente_id, estudio_id)
+        REFERENCES expediente(id, estudio_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_actuacion_estudio_fecha ON actuacion (estudio_id, fecha DESC);
+CREATE INDEX idx_actuacion_expediente ON actuacion (expediente_id, fecha DESC);
 
 -- Estudio de desarrollo con su administrador (usuario: admin / contraseña: admin).
 DO $$

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from database.database import get_db
-from services.security import hash_password, require_role
+from services.security import get_current_user, hash_password, require_role
 
 router = APIRouter(prefix="/usuarios", tags=["Usuarios"])
 
@@ -46,9 +46,44 @@ class UsuarioUpdate(BaseModel):
     password: str | None = Field(default=None, min_length=6, max_length=128)
 
 
+class ResponsableResponse(BaseModel):
+    id: int
+    nombres: str
+    apellidos: str
+    role: str
+
+
 #### ENDPOINTS ####
-# Las rutas estáticas (/roles) deben declararse antes de /{usuario_id};
-# de lo contrario FastAPI intenta convertir "roles" a int y responde 422.
+# Las rutas estáticas (/roles, /responsables) deben declararse antes de
+# /{usuario_id}; de lo contrario FastAPI intenta convertir el texto a int
+# y responde 422.
+@router.get(
+    "/responsables",
+    response_model=list[ResponsableResponse],
+    summary="Usuarios activos del estudio para asignar plazos",
+)
+async def listar_responsables(
+    current_user: dict = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    """Cualquier usuario autenticado puede ver el personal activo de su estudio.
+
+    Se devuelve solo lo necesario para elegir un responsable; no expone
+    contraseñas ni datos de otros estudios.
+    """
+    rows = await db.fetch(
+        """
+        SELECT u.id, u.nombres, u.apellidos, r.name AS role
+        FROM "user" u
+        JOIN rol r ON r.id = u.role_id AND r.estudio_id = u.estudio_id
+        WHERE u.estudio_id = $1 AND u.is_active
+        ORDER BY u.nombres, u.apellidos, u.username
+        """,
+        current_user["estudio_id"],
+    )
+    return [dict(r) for r in rows]
+
+
 @router.get(
     "/roles",
     response_model=list[RoleResponse],

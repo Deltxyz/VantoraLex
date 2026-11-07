@@ -36,6 +36,12 @@ psql "$POSTGRES_URL" -f ../docs/database.sql
 
 # Base existente con el esquema anterior (un solo estudio):
 psql "$POSTGRES_URL" -f ../docs/migrations/001_multi_tenant.sql
+
+# Base existente sin expedientes/plazos:
+psql "$POSTGRES_URL" -f ../docs/migrations/002_expedientes_plazos.sql
+
+# Base existente sin historial de actuaciones:
+psql "$POSTGRES_URL" -f ../docs/migrations/003_actuaciones.sql
 ```
 
 `docs/database.sql` crea:
@@ -43,6 +49,9 @@ psql "$POSTGRES_URL" -f ../docs/migrations/001_multi_tenant.sql
 - `estudio` (tenant).
 - `rol` con `estudio_id` y los roles por defecto `administrador`, `abogado` y `asistente`.
 - `"user"` con `estudio_id`, datos de usuario y una FK compuesta `(role_id, estudio_id)` hacia `rol`, que impide asignar roles de otro estudio.
+- `expediente` con `estudio_id`, código único por estudio y estado `activo`/`archivado`.
+- `plazo` fatal con FK compuesta `(expediente_id, estudio_id)`, tipo, fecha de vencimiento, estado y responsable opcional del mismo estudio.
+- `actuacion` con fecha, tipo, descripción y responsable; es el historial cronológico del expediente.
 - Un estudio de desarrollo con un administrador: usuario `admin`, contraseña `admin`.
 
 > Cambia esa contraseña fuera de desarrollo. El `username` es único global porque el login solo pide usuario.
@@ -100,8 +109,10 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 
 - Cada estudio nuevo recibe `administrador`, `abogado` y `asistente`; el administrador puede crear más con `POST /api/v1/usuarios/roles`.
 - `administrador`: gestiona usuarios, roles, activación y contraseñas **solo de su estudio**.
-- `abogado` / `asistente`: roles operativos; hoy solo pueden consultar `/auth/me` hasta que se implementen expedientes.
-- Las rutas de cuentas, movimientos y expedientes todavía no están implementadas en el backend.
+- `administrador` / `abogado`: registran expedientes, plazos fatales y actuaciones; archivan, marcan cumplidos y editan el historial.
+- `asistente`: consulta expedientes, plazos, actuaciones y personal del estudio, pero no modifica nada.
+- `/usuarios/responsables` devuelve el personal activo del estudio para asignar plazos; está disponible para cualquier usuario autenticado.
+- Las rutas de cuentas, movimientos y honorarios todavía no están implementadas en el backend.
 
 ## Endpoints
 
@@ -117,6 +128,19 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 | GET | `/api/v1/usuarios/{id}` | Cookie + admin | Obtiene un usuario del estudio por ID |
 | GET | `/api/v1/usuarios/roles` | Cookie + admin | Lista los roles del estudio |
 | POST | `/api/v1/usuarios/roles` | Cookie + admin | Crea un rol propio del estudio |
+| GET | `/api/v1/usuarios/responsables` | Cookie | Personal activo del estudio para asignar plazos |
+| GET | `/api/v1/expedientes/` | Cookie | Lista expedientes con plazos pendientes y próximo vencimiento |
+| POST | `/api/v1/expedientes/` | Cookie + admin/abogado | Registra un expediente |
+| GET | `/api/v1/expedientes/{id}` | Cookie | Obtiene un expediente del estudio |
+| PATCH | `/api/v1/expedientes/{id}` | Cookie + admin/abogado | Actualiza o archiva un expediente |
+| GET | `/api/v1/plazos/` | Cookie | Lista plazos con `dias_restantes` y `prioridad` |
+| POST | `/api/v1/plazos/` | Cookie + admin/abogado | Registra un plazo fatal |
+| PATCH | `/api/v1/plazos/{id}` | Cookie + admin/abogado | Actualiza, marca cumplido o reabre un plazo |
+| DELETE | `/api/v1/plazos/{id}` | Cookie + admin/abogado | Elimina un plazo |
+| GET | `/api/v1/actuaciones/` | Cookie | Lista el historial con filtros por expediente, tipo y fecha |
+| POST | `/api/v1/actuaciones/` | Cookie + admin/abogado | Registra una actuación |
+| PATCH | `/api/v1/actuaciones/{id}` | Cookie + admin/abogado | Edita una actuación |
+| DELETE | `/api/v1/actuaciones/{id}` | Cookie + admin/abogado | Elimina una actuación |
 | GET | `/admin-test` | Cookie + admin | Smoke test de autenticación con rol |
 | GET | `/` | — | Health check básico |
 
@@ -146,10 +170,44 @@ curl -i -X POST http://localhost:8000/api/v1/auth/register \
 ```text
 main.py                 # FastAPI, CORS, lifespan del pool y routers
 routers/auth.py         # Registro, login, logout y /me
-routers/usuarios.py     # CRUD de usuarios y roles (admin)
+routers/usuarios.py     # CRUD de usuarios y roles (admin) + responsables
+routers/expedientes.py  # Expedientes del estudio y su próximo vencimiento
+routers/plazos.py       # Plazos fatales, prioridad y cumplimiento
+routers/actuaciones.py  # Historial cronológico por expediente
 services/security.py    # bcrypt, JWT, cookie y require_role
 database/database.py    # Pool de asyncpg y dependencia get_db
 ```
+
+## Plazos fatales
+
+`GET /api/v1/plazos/` calcula en cada respuesta:
+
+- `dias_restantes`: días desde hoy hasta `fecha_vencimiento` (negativo si venció).
+- `prioridad`: `vencido` (< 0), `critico` (0–2 días), `proximo` (3–7), `normal` (> 7) o `cumplido`.
+
+Parámetros útiles: `estado=pendiente|cumplido`, `vencidos=true`, `expediente_id`, `desde` y `hasta` (fechas ISO).
+
+Reglas de negocio:
+
+- Un plazo solo puede apuntar a un expediente del mismo estudio (FK compuesta).
+- No se registran plazos en expedientes archivados.
+- El responsable, si se indica, debe ser un usuario activo del mismo estudio.
+- Archivar un expediente conserva sus plazos e historial.
+
+## Actuaciones
+
+`GET /api/v1/actuaciones/` devuelve el historial cronológico del estudio y acepta:
+
+- `expediente_id`: limita el historial a un expediente (lo usa la página de detalle).
+- `tipo`: `demanda`, `contestacion`, `escrito`, `resolucion`, `audiencia`, `notificacion` u `otro`.
+- `desde` / `hasta`: rango de fechas ISO.
+- `q`: búsqueda textual en la descripción.
+
+Reglas de negocio:
+
+- Cada actuación pertenece a un expediente del mismo estudio (FK compuesta).
+- El responsable, si se indica, debe ser un usuario activo del mismo estudio.
+- Se permite registrar actuaciones en expedientes archivados para completar el historial; los plazos nuevos sí se bloquean en expedientes archivados.
 
 ## Tests
 

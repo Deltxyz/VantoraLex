@@ -33,11 +33,12 @@ Antes de cerrar cambios ejecuta `bun run lint` y `bun run typecheck`; ambos debe
 ## Estado real del repo (verificado)
 
 - Backend **FastAPI + asyncpg + PostgreSQL**, sin ORM. El setup y los endpoints vigentes están en `backend/README.md`.
-- Solo existen los routers `auth` y `usuarios`: `/api/v1/auth/{register,login,logout,me}`, `/api/v1/usuarios/*` y el smoke test `/admin-test`.
+- Routers: `auth` (`/api/v1/auth/{register,login,logout,me}`), `usuarios` (`/api/v1/usuarios/*` incluido `/responsables`), `expedientes` (`/api/v1/expedientes/*`), `plazos` (`/api/v1/plazos/*`) y `actuaciones` (`/api/v1/actuaciones/*`), más el smoke test `/admin-test`.
+- Módulos implementados: **plazos fatales** con semáforo (`vencido`/`critico`/`proximo`/`normal`/`cumplido`), expedientes como soporte y **historial de actuaciones** por expediente. Aislamiento por estudio en las tres tablas.
 - El esquema es `docs/database.sql`: `estudio` (tenant), `rol` con `estudio_id` (roles por defecto `administrador`/`abogado`/`asistente`) y `"user"` con `estudio_id` + FK compuesta `(role_id, estudio_id)`. Admin seed `admin`/`admin` en "Estudio Demo". `main.py` solo abre el pool: **no crea tablas, no migra y no siembra**.
 - Multi-tenancy implementada: **toda** consulta de usuarios/roles se filtra por `current_user["estudio_id"]`. No aceptes `estudio_id` desde el cliente.
 - `/auth/register` crea un estudio nuevo + sus roles + el administrador. La página `register.vue` ya existe y el middleware la exceptúa.
-- El frontend parte del template Nuxt UI Dashboard: `frontend/server/api/*.ts`, `pages/{home,customers,inbox,settings}` y sus componentes usan **datos mock**, no el backend. `navigation.ts` enlaza `/cuenta` y `/movimientos`, que no tienen página (404).
+- El frontend parte del template Nuxt UI Dashboard: `frontend/server/api/*.ts`, `pages/{home,customers,inbox,settings}` y sus componentes usan **datos mock**, no el backend. `navigation.ts` ya enlaza los módulos reales `/expedientes` y `/plazos`; los mock de cuentas/movimientos se retiraron del menú. `/expedientes/[id]` muestra el detalle: datos del expediente, historial de actuaciones y sus plazos.
 - No hay tests, CI ni pre-commit. Verifica con `uv run python -c "import main"`, Swagger o `curl`.
 - Dependencias heredadas sin uso: `passlib` en `pyproject.toml`, `backend/database/models.py` y `backend/database/schema.txt`. La fuente de verdad es `docs/database.sql` + los DTOs de cada router.
 
