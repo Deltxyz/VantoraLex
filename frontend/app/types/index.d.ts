@@ -116,6 +116,24 @@ export interface Actuacion {
   updated_at: string
 }
 
+export type AuditoriaAccion
+  = | 'crear'
+    | 'actualizar'
+    | 'eliminar'
+    | 'login'
+    | 'login_fallido'
+
+export interface Auditoria {
+  id: number
+  user_id: number | null
+  username: string
+  accion: AuditoriaAccion
+  entidad: string
+  entidad_id: number | null
+  detalle: string
+  created_at: string
+}
+
 export interface User {
   id: number
   name: string

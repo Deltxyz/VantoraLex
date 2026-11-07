@@ -34,6 +34,12 @@ export const NAV_ITEMS: NavItem[][] = [
       icon: 'i-lucide-users',
       to: '/admin/usuarios',
       roles: ['administrador']
+    },
+    {
+      label: 'Auditoría',
+      icon: 'i-lucide-scroll-text',
+      to: '/admin/auditoria',
+      roles: ['administrador']
     }
   ]
 ]

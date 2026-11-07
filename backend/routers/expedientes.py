@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from database.database import get_db
+from services.auditoria import registrar_auditoria
 from services.security import require_role
 
 router = APIRouter(prefix="/expedientes", tags=["Expedientes"])
@@ -142,7 +143,16 @@ async def crear_expediente(
             detail="Ya existe un expediente con ese código en el estudio",
         )
 
-    return await _fetch_expediente(db, expediente_id, estudio_id)
+    expediente = await _fetch_expediente(db, expediente_id, estudio_id)
+    await registrar_auditoria(
+        db,
+        current_user,
+        "crear",
+        "expediente",
+        expediente_id,
+        f"{expediente['codigo']} · {expediente['cliente']}",
+    )
+    return expediente
 
 
 @router.get(
@@ -225,4 +235,21 @@ async def actualizar_expediente(
                 detail="Ya existe un expediente con ese código en el estudio",
             )
 
-    return await _fetch_expediente(db, expediente_id, estudio_id)
+    campos = sorted(
+        campo
+        for campo in data.model_fields_set
+        if getattr(data, campo) is not None
+    )
+    detalle = (
+        "Campos actualizados: " + ", ".join(campos)
+        if campos
+        else "Sin cambios"
+    )
+    if data.estado is not None:
+        detalle += f" (estado={data.estado})"
+
+    expediente = await _fetch_expediente(db, expediente_id, estudio_id)
+    await registrar_auditoria(
+        db, current_user, "actualizar", "expediente", expediente_id, detalle
+    )
+    return expediente

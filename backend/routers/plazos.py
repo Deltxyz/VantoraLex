@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from database.database import get_db
+from services.auditoria import registrar_auditoria
 from services.security import require_role
 
 router = APIRouter(prefix="/plazos", tags=["Plazos fatales"])
@@ -215,7 +216,16 @@ async def crear_plazo(
         data.fecha_vencimiento,
         data.responsable_id,
     )
-    return await _fetch_plazo(db, plazo_id, estudio_id)
+    plazo = await _fetch_plazo(db, plazo_id, estudio_id)
+    await registrar_auditoria(
+        db,
+        current_user,
+        "crear",
+        "plazo",
+        plazo_id,
+        f"{data.descripcion.strip()} · vence {data.fecha_vencimiento}",
+    )
+    return plazo
 
 
 @router.patch(
@@ -282,7 +292,27 @@ async def actualizar_plazo(
             *params,
         )
 
-    return await _fetch_plazo(db, plazo_id, estudio_id)
+    campos = sorted(
+        campo
+        for campo in data.model_fields_set
+        if campo != "responsable_id" and getattr(data, campo) is not None
+    )
+    if "responsable_id" in data.model_fields_set:
+        campos.append("responsable_id")
+
+    detalle = (
+        "Campos actualizados: " + ", ".join(campos)
+        if campos
+        else "Sin cambios"
+    )
+    if data.estado is not None:
+        detalle += f" (estado={data.estado})"
+
+    plazo = await _fetch_plazo(db, plazo_id, estudio_id)
+    await registrar_auditoria(
+        db, current_user, "actualizar", "plazo", plazo_id, detalle
+    )
+    return plazo
 
 
 @router.delete(
@@ -295,8 +325,12 @@ async def eliminar_plazo(
     current_user: dict = Depends(require_role(GESTORES)),
     db: asyncpg.Connection = Depends(get_db),
 ):
-    deleted = await db.fetchval(
-        "DELETE FROM plazo WHERE id = $1 AND estudio_id = $2 RETURNING id",
+    deleted = await db.fetchrow(
+        """
+        DELETE FROM plazo
+        WHERE id = $1 AND estudio_id = $2
+        RETURNING id, descripcion
+        """,
         plazo_id,
         current_user["estudio_id"],
     )
@@ -305,4 +339,13 @@ async def eliminar_plazo(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Plazo no encontrado",
         )
+
+    await registrar_auditoria(
+        db,
+        current_user,
+        "eliminar",
+        "plazo",
+        plazo_id,
+        f"Plazo eliminado: {deleted['descripcion']}",
+    )
     return None

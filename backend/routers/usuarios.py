@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from database.database import get_db
+from services.auditoria import registrar_auditoria
 from services.security import get_current_user, hash_password, require_role
 
 router = APIRouter(prefix="/usuarios", tags=["Usuarios"])
@@ -139,6 +140,14 @@ async def crear_rol(
             detail="Ya existe un rol con ese nombre en el estudio",
         )
 
+    await registrar_auditoria(
+        db,
+        current_user,
+        "crear",
+        "rol",
+        row["id"],
+        f"Rol creado: {name}",
+    )
     return dict(row)
 
 
@@ -212,6 +221,15 @@ async def crear_usuario(
 
     user = dict(row)
     user["role"] = role_name
+
+    await registrar_auditoria(
+        db,
+        current_user,
+        "crear",
+        "usuario",
+        user["id"],
+        f"Usuario creado: {user['username']} ({role_name})",
+    )
     return user
 
 
@@ -299,6 +317,27 @@ async def actualizar_usuario(
         password_hash,
         usuario_id,
         estudio_id,
+    )
+
+    cambios: list[str] = []
+    if data.nombres is not None and data.nombres != user_row["nombres"]:
+        cambios.append("nombres")
+    if data.apellidos is not None and data.apellidos != user_row["apellidos"]:
+        cambios.append("apellidos")
+    if data.role_id is not None and data.role_id != user_row["role_id"]:
+        cambios.append(f"rol={role_name}")
+    if data.is_active is not None and data.is_active != user_row["is_active"]:
+        cambios.append("estado=" + ("activo" if is_active else "inactivo"))
+    if data.password:
+        cambios.append("contraseña")
+
+    detalle = (
+        "Campos actualizados: " + ", ".join(cambios)
+        if cambios
+        else "Sin cambios"
+    )
+    await registrar_auditoria(
+        db, current_user, "actualizar", "usuario", usuario_id, detalle
     )
 
     result = dict(updated_row)

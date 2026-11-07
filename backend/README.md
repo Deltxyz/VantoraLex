@@ -42,6 +42,9 @@ psql "$POSTGRES_URL" -f ../docs/migrations/002_expedientes_plazos.sql
 
 # Base existente sin historial de actuaciones:
 psql "$POSTGRES_URL" -f ../docs/migrations/003_actuaciones.sql
+
+# Base existente sin bitácora de auditoría:
+psql "$POSTGRES_URL" -f ../docs/migrations/004_auditoria.sql
 ```
 
 `docs/database.sql` crea:
@@ -52,6 +55,7 @@ psql "$POSTGRES_URL" -f ../docs/migrations/003_actuaciones.sql
 - `expediente` con `estudio_id`, código único por estudio y estado `activo`/`archivado`.
 - `plazo` fatal con FK compuesta `(expediente_id, estudio_id)`, tipo, fecha de vencimiento, estado y responsable opcional del mismo estudio.
 - `actuacion` con fecha, tipo, descripción y responsable; es el historial cronológico del expediente.
+- `auditoria` con el usuario, acción, entidad, detalle y fecha de cada movimiento del estudio.
 - Un estudio de desarrollo con un administrador: usuario `admin`, contraseña `admin`.
 
 > Cambia esa contraseña fuera de desarrollo. El `username` es único global porque el login solo pide usuario.
@@ -111,6 +115,7 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 - `administrador`: gestiona usuarios, roles, activación y contraseñas **solo de su estudio**.
 - `administrador` / `abogado`: registran expedientes, plazos fatales y actuaciones; archivan, marcan cumplidos y editan el historial.
 - `asistente`: consulta expedientes, plazos, actuaciones y personal del estudio, pero no modifica nada.
+- `administrador`: además consulta la bitácora de auditoría del estudio.
 - `/usuarios/responsables` devuelve el personal activo del estudio para asignar plazos; está disponible para cualquier usuario autenticado.
 - Las rutas de cuentas, movimientos y honorarios todavía no están implementadas en el backend.
 
@@ -141,6 +146,7 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 | POST | `/api/v1/actuaciones/` | Cookie + admin/abogado | Registra una actuación |
 | PATCH | `/api/v1/actuaciones/{id}` | Cookie + admin/abogado | Edita una actuación |
 | DELETE | `/api/v1/actuaciones/{id}` | Cookie + admin/abogado | Elimina una actuación |
+| GET | `/api/v1/auditoria/` | Cookie + admin | Bitácora del estudio con filtros y paginación |
 | GET | `/admin-test` | Cookie + admin | Smoke test de autenticación con rol |
 | GET | `/` | — | Health check básico |
 
@@ -174,6 +180,8 @@ routers/usuarios.py     # CRUD de usuarios y roles (admin) + responsables
 routers/expedientes.py  # Expedientes del estudio y su próximo vencimiento
 routers/plazos.py       # Plazos fatales, prioridad y cumplimiento
 routers/actuaciones.py  # Historial cronológico por expediente
+routers/auditoria.py    # Consulta de la bitácora (admin)
+services/auditoria.py   # Registro best-effort de movimientos
 services/security.py    # bcrypt, JWT, cookie y require_role
 database/database.py    # Pool de asyncpg y dependencia get_db
 ```
@@ -208,6 +216,21 @@ Reglas de negocio:
 - Cada actuación pertenece a un expediente del mismo estudio (FK compuesta).
 - El responsable, si se indica, debe ser un usuario activo del mismo estudio.
 - Se permite registrar actuaciones en expedientes archivados para completar el historial; los plazos nuevos sí se bloquean en expedientes archivados.
+
+## Auditoría
+
+Cada acción de escritura sobre usuarios, roles, expedientes, plazos y actuaciones
+registra una fila en `auditoria` con el `estudio_id` del actor, su `username`
+(snapshot), la acción, la entidad afectada y un detalle legible. También se
+auditan los inicios de sesión y los intentos fallidos de usuarios existentes.
+
+- `GET /api/v1/auditoria/` es **solo para administradores** y filtra por
+  `accion`, `entidad`, `user_id`, `desde`, `hasta` y `q`.
+- `limit` (1–200) y `offset` permiten paginar; ordena de más reciente a más antiguo.
+- La bitácora es inmutable desde la API: no existen endpoints de edición ni borrado.
+- El registro es best-effort: si fallara la inserción de auditoría, la operación
+  principal no se revierte, pero el error queda en el log del servidor.
+- No se registran contraseñas ni el cuerpo completo de las peticiones.
 
 ## Tests
 

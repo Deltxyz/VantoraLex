@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
 from database.database import get_db
+from services.auditoria import registrar_auditoria
 from services.security import (
     clear_auth_cookie,
     create_access_token,
@@ -122,6 +123,19 @@ async def register(
     )
     set_auth_cookie(response, token)
 
+    await registrar_auditoria(
+        db,
+        {
+            "estudio_id": estudio_id,
+            "id": user["id"],
+            "username": user["username"],
+        },
+        "crear",
+        "estudio",
+        estudio_id,
+        f"Estudio creado: {nombre_estudio}",
+    )
+
     return {
         "message": "Estudio creado exitosamente",
         "estudio": {"id": estudio_id, "nombre": nombre_estudio},
@@ -159,21 +173,46 @@ async def login(
     """
     row = await db.fetchrow(query, data.username)
 
-    if not row or not verify_password(data.password, row["password"]):
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Credenciales incorrectas",
+        )
+
+    actor = {
+        "estudio_id": row["estudio_id"],
+        "id": row["id"],
+        "username": row["username"],
+    }
+
+    if not verify_password(data.password, row["password"]):
+        await registrar_auditoria(
+            db, actor, "login_fallido", "sesion", row["id"], "Contraseña incorrecta"
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Credenciales incorrectas",
         )
 
     if not row["is_active"]:
+        await registrar_auditoria(
+            db, actor, "login_fallido", "sesion", row["id"], "Cuenta desactivada"
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Cuenta desactivada"
         )
 
     if not row["estudio_activo"]:
+        await registrar_auditoria(
+            db, actor, "login_fallido", "sesion", row["id"], "Estudio desactivado"
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Estudio desactivado"
         )
+
+    await registrar_auditoria(
+        db, actor, "login", "sesion", row["id"], "Inicio de sesión"
+    )
 
     token = create_access_token(
         {

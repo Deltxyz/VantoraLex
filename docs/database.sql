@@ -108,6 +108,26 @@ CREATE TABLE actuacion (
 CREATE INDEX idx_actuacion_estudio_fecha ON actuacion (estudio_id, fecha DESC);
 CREATE INDEX idx_actuacion_expediente ON actuacion (expediente_id, fecha DESC);
 
+-- Bitácora de auditoría: quién hizo qué dentro de cada estudio.
+-- Es inmutable desde la API: solo se inserta y se consulta (admin).
+CREATE TABLE auditoria (
+    id BIGSERIAL PRIMARY KEY,
+    estudio_id INT NOT NULL REFERENCES estudio(id) ON DELETE CASCADE,
+    user_id INT REFERENCES "user"(id) ON DELETE SET NULL,
+    username VARCHAR(50) NOT NULL,
+    accion VARCHAR(20) NOT NULL
+        CHECK (
+            accion IN ('crear', 'actualizar', 'eliminar', 'login', 'login_fallido')
+        ),
+    entidad VARCHAR(40) NOT NULL,
+    entidad_id INT,
+    detalle VARCHAR(500) NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_auditoria_estudio_fecha ON auditoria (estudio_id, created_at DESC);
+CREATE INDEX idx_auditoria_estudio_entidad ON auditoria (estudio_id, entidad);
+
 -- Estudio de desarrollo con su administrador (usuario: admin / contraseña: admin).
 DO $$
 DECLARE

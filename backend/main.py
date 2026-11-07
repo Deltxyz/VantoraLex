@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from database.database import init_db, close_db
 import uvicorn
 from routers.actuaciones import router as actuaciones_router
+from routers.auditoria import router as auditoria_router
 from routers.auth import router as auth_router
 from routers.expedientes import router as expedientes_router
 from routers.plazos import router as plazos_router
@@ -48,6 +49,7 @@ app.include_router(usuarios_router, prefix="/api/v1", tags=["Usuarios"])
 app.include_router(expedientes_router, prefix="/api/v1", tags=["Expedientes"])
 app.include_router(plazos_router, prefix="/api/v1", tags=["Plazos fatales"])
 app.include_router(actuaciones_router, prefix="/api/v1", tags=["Actuaciones"])
+app.include_router(auditoria_router, prefix="/api/v1", tags=["Auditoría"])
 
 
 @app.get("/")

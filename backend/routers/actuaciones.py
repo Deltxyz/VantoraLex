@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from database.database import get_db
+from services.auditoria import registrar_auditoria
 from services.security import require_role
 
 router = APIRouter(prefix="/actuaciones", tags=["Actuaciones"])
@@ -188,7 +189,16 @@ async def crear_actuacion(
         data.descripcion.strip(),
         data.responsable_id,
     )
-    return await _fetch_actuacion(db, actuacion_id, estudio_id)
+    actuacion = await _fetch_actuacion(db, actuacion_id, estudio_id)
+    await registrar_auditoria(
+        db,
+        current_user,
+        "crear",
+        "actuacion",
+        actuacion_id,
+        f"{data.fecha} · {data.tipo} · {data.descripcion.strip()}",
+    )
+    return actuacion
 
 
 @router.patch(
@@ -245,7 +255,24 @@ async def actualizar_actuacion(
             *params,
         )
 
-    return await _fetch_actuacion(db, actuacion_id, estudio_id)
+    campos = sorted(
+        campo
+        for campo in data.model_fields_set
+        if campo != "responsable_id" and getattr(data, campo) is not None
+    )
+    if "responsable_id" in data.model_fields_set:
+        campos.append("responsable_id")
+
+    detalle = (
+        "Campos actualizados: " + ", ".join(campos)
+        if campos
+        else "Sin cambios"
+    )
+    actuacion = await _fetch_actuacion(db, actuacion_id, estudio_id)
+    await registrar_auditoria(
+        db, current_user, "actualizar", "actuacion", actuacion_id, detalle
+    )
+    return actuacion
 
 
 @router.delete(
@@ -258,8 +285,12 @@ async def eliminar_actuacion(
     current_user: dict = Depends(require_role(GESTORES)),
     db: asyncpg.Connection = Depends(get_db),
 ):
-    eliminada = await db.fetchval(
-        "DELETE FROM actuacion WHERE id = $1 AND estudio_id = $2 RETURNING id",
+    eliminada = await db.fetchrow(
+        """
+        DELETE FROM actuacion
+        WHERE id = $1 AND estudio_id = $2
+        RETURNING id, fecha, tipo, descripcion
+        """,
         actuacion_id,
         current_user["estudio_id"],
     )
@@ -268,4 +299,14 @@ async def eliminar_actuacion(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Actuación no encontrada",
         )
+
+    await registrar_auditoria(
+        db,
+        current_user,
+        "eliminar",
+        "actuacion",
+        actuacion_id,
+        f"Actuación eliminada: {eliminada['fecha']} · {eliminada['tipo']} · "
+        f"{eliminada['descripcion']}",
+    )
     return None

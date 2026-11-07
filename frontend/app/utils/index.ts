@@ -1,4 +1,9 @@
-import type { ActuacionTipo, PlazoPrioridad, PlazoTipo } from '~/types'
+import type {
+  ActuacionTipo,
+  AuditoriaAccion,
+  PlazoPrioridad,
+  PlazoTipo
+} from '~/types'
 
 export function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min
@@ -29,6 +34,16 @@ export function formatFecha(fecha: string | null): string {
     day: '2-digit',
     month: 'short',
     year: 'numeric'
+  })
+}
+
+export function formatFechaHora(fecha: string): string {
+  return new Date(fecha).toLocaleString('es-PE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
   })
 }
 
@@ -139,5 +154,58 @@ export function actuacionIcon(tipo: ActuacionTipo): string {
       return 'i-lucide-mail'
     default:
       return 'i-lucide-circle-dot'
+  }
+}
+
+export function auditoriaLabel(accion: AuditoriaAccion): string {
+  switch (accion) {
+    case 'crear':
+      return 'Creó'
+    case 'actualizar':
+      return 'Actualizó'
+    case 'eliminar':
+      return 'Eliminó'
+    case 'login':
+      return 'Inició sesión'
+    default:
+      return 'Login fallido'
+  }
+}
+
+export function auditoriaColor(
+  accion: AuditoriaAccion
+): 'error' | 'warning' | 'info' | 'neutral' | 'success' {
+  switch (accion) {
+    case 'crear':
+      return 'success'
+    case 'actualizar':
+      return 'info'
+    case 'eliminar':
+      return 'error'
+    case 'login_fallido':
+      return 'warning'
+    default:
+      return 'neutral'
+  }
+}
+
+export function entidadLabel(entidad: string): string {
+  switch (entidad) {
+    case 'estudio':
+      return 'Estudio'
+    case 'usuario':
+      return 'Usuario'
+    case 'rol':
+      return 'Rol'
+    case 'expediente':
+      return 'Expediente'
+    case 'plazo':
+      return 'Plazo'
+    case 'actuacion':
+      return 'Actuación'
+    case 'sesion':
+      return 'Sesión'
+    default:
+      return entidad
   }
 }
