@@ -45,6 +45,13 @@ class AuthUserResponse(BaseModel):
     estudio_nombre: str
 
 
+class MeUpdateRequest(BaseModel):
+    nombres: str | None = Field(default=None, min_length=1, max_length=100)
+    apellidos: str | None = Field(default=None, min_length=1, max_length=100)
+    current_password: str | None = Field(default=None, min_length=1, max_length=128)
+    new_password: str | None = Field(default=None, min_length=6, max_length=128)
+
+
 # --- REGISTRO DE ESTUDIO + ADMINISTRADOR ---
 @router.post(
     "/register",
@@ -259,3 +266,117 @@ async def logout(response: Response):
 )
 async def me(current_user: dict = Depends(get_current_user)):
     return current_user
+
+
+@router.patch(
+    "/me",
+    response_model=AuthUserResponse,
+    summary="Actualizar los datos personales o la contraseña propia",
+)
+async def actualizar_me(
+    data: MeUpdateRequest,
+    current_user: dict = Depends(get_current_user),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    """Permite que cada usuario edite sus nombres, apellidos o contraseña.
+
+    El `username` no se puede cambiar (es único global y lo usa el login).
+    Para cambiar la contraseña se exige la actual; nunca se registra en auditoría.
+    """
+    estudio_id = current_user["estudio_id"]
+    fields: list[str] = []
+    params: list[object] = []
+    cambios: list[str] = []
+
+    def add(column: str, value: object) -> None:
+        params.append(value)
+        fields.append(f"{column} = ${len(params)}")
+
+    if data.nombres is not None:
+        nombres = data.nombres.strip()
+        if not nombres:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Los nombres no pueden estar vacíos",
+            )
+        add("nombres", nombres)
+        cambios.append("nombres")
+
+    if data.apellidos is not None:
+        apellidos = data.apellidos.strip()
+        if not apellidos:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Los apellidos no pueden estar vacíos",
+            )
+        add("apellidos", apellidos)
+        cambios.append("apellidos")
+
+    if (data.current_password is None) != (data.new_password is None):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Para cambiar la contraseña debes enviar la actual y la nueva",
+        )
+
+    if data.new_password is not None:
+        row = await db.fetchrow(
+            'SELECT password FROM "user" WHERE id = $1 AND estudio_id = $2',
+            current_user["id"],
+            estudio_id,
+        )
+        if not row or not verify_password(
+            data.current_password or "", row["password"]
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="La contraseña actual es incorrecta",
+            )
+        if verify_password(data.new_password, row["password"]):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="La nueva contraseña debe ser distinta a la actual",
+            )
+        add("password", hash_password(data.new_password))
+        cambios.append("contraseña")
+
+    if not fields:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No hay cambios para aplicar",
+        )
+
+    params.append(current_user["id"])
+    params.append(estudio_id)
+    await db.execute(
+        f"""
+        UPDATE "user"
+        SET {', '.join(fields)}
+        WHERE id = ${len(params) - 1} AND estudio_id = ${len(params)}
+        """,
+        *params,
+    )
+
+    await registrar_auditoria(
+        db,
+        current_user,
+        "actualizar",
+        "usuario",
+        current_user["id"],
+        "Campos actualizados: " + ", ".join(cambios),
+    )
+
+    row = await db.fetchrow(
+        """
+        SELECT u.id, u.username, u.nombres, u.apellidos, u.role_id,
+               u.is_active, u.estudio_id,
+               r.name AS role,
+               e.nombre AS estudio_nombre
+        FROM "user" u
+        JOIN rol r ON r.id = u.role_id AND r.estudio_id = u.estudio_id
+        JOIN estudio e ON e.id = u.estudio_id
+        WHERE u.id = $1 AND u.estudio_id = $2
+        """,
+        current_user["id"],
+        estudio_id,
+    )
+    return dict(row)

@@ -7,14 +7,14 @@ Sin esto no puedes mostrar el producto a un estudio ni cobrar por él.
 1. **Dashboard real (Home)** - Implementado
    Hoy `/` y `/home.vue` son la plantilla del template: gráficos de ventas, correos y clientes inventados, con enlaces a módulos mock. Debe mostrar KPIs reales: plazos vencidos/críticos/próximos, expedientes activos, actuaciones recientes y "mi agenda de hoy".
 
-2. **Limpieza total del UI mock**  
+2. **Limpieza total del UI mock** - Implementado
    - `/customers` e `/inbox` son datos falsos.
    - `/settings` (general, members, notifications, security) no tiene backend; el formulario de contraseña no guarda nada.
    - `UserMenu.vue` muestra "Benjamin Canac", un avatar roto y opciones *Profile* / *Billing* que no hacen nada.
    - Quedan `frontend/server/api/*.ts` y páginas duplicadas (`index.vue` / `home.vue`).
    Un usuario que entra hoy ve pantallas que mienten. Es lo primero que se nota en una demo.
 
-3. **Perfil y contraseña de autoservicio**  
+3. **Perfil y contraseña de autoservicio** - Implementado
    Hoy solo el administrador puede cambiar la contraseña de otro. Falta:
    - `GET/PATCH /auth/me` para editar nombres, apellidos y contraseña propia.
 

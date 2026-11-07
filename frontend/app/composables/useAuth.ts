@@ -1,5 +1,10 @@
 // app/composables/useAuth.ts
-import type { AuthUser, RegistroPayload } from '~/types'
+import type {
+  AuthUser,
+  PasswordUpdatePayload,
+  PerfilUpdatePayload,
+  RegistroPayload
+} from '~/types'
 
 export const useAuth = () => {
   const user = useState<AuthUser | null>('auth.user', () => null)
@@ -28,10 +33,35 @@ export const useAuth = () => {
     await fetchUser()
   }
 
+  const updateProfile = async (payload: PerfilUpdatePayload) => {
+    user.value = await api.patch<AuthUser, PerfilUpdatePayload>(
+      '/auth/me',
+      payload
+    )
+    return user.value
+  }
+
+  const changePassword = async (payload: PasswordUpdatePayload) => {
+    user.value = await api.patch<AuthUser, PasswordUpdatePayload>(
+      '/auth/me',
+      payload
+    )
+    return user.value
+  }
+
   const logout = async () => {
     await api.post('/auth/logout', {}) // o un método post sin body si lo prefieres
     user.value = null
   }
 
-  return { user, isAuthenticated, fetchUser, login, register, logout }
+  return {
+    user,
+    isAuthenticated,
+    fetchUser,
+    login,
+    register,
+    updateProfile,
+    changePassword,
+    logout
+  }
 }

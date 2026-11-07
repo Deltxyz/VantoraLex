@@ -36,6 +36,16 @@ export interface RegistroPayload {
   password: string
 }
 
+export interface PerfilUpdatePayload {
+  nombres: string
+  apellidos: string
+}
+
+export interface PasswordUpdatePayload {
+  current_password: string
+  new_password: string
+}
+
 export type ExpedienteEstado = 'activo' | 'archivado'
 
 export interface Expediente {

@@ -32,6 +32,8 @@ Gestiona el estado global de autenticación del usuario actual.
 * `fetchUser()`: Carga el usuario actual (`/auth/me`) y actualiza el estado.
 * `login(credentials)`: Hace POST a `/auth/login` y luego ejecuta `fetchUser()`.
 * `register(payload)`: Crea un estudio nuevo y su administrador (`/auth/register`) y ejecuta `fetchUser()`.
+* `updateProfile(payload)`: Actualiza nombres y apellidos propios (`PATCH /auth/me`) y refresca el estado.
+* `changePassword(payload)`: Cambia la contraseña propia (`PATCH /auth/me`) exigiendo la actual y refresca el estado.
 * `logout()`: Cierra sesión (`/auth/logout`) y limpia el estado a `null`.
 
 

@@ -127,6 +127,7 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 | POST | `/api/v1/auth/login` | — | Valida credenciales e inicia sesión |
 | POST | `/api/v1/auth/logout` | — | Borra la cookie de sesión |
 | GET | `/api/v1/auth/me` | Cookie | Devuelve perfil, rol, `estudio_id` y `estudio_nombre` |
+| PATCH | `/api/v1/auth/me` | Cookie | Actualiza nombres, apellidos o la contraseña propia |
 | GET | `/api/v1/usuarios/` | Cookie + admin | Lista los usuarios del estudio |
 | POST | `/api/v1/usuarios/` | Cookie + admin | Crea un usuario en el estudio con un rol del estudio |
 | PATCH | `/api/v1/usuarios/{id}` | Cookie + admin | Actualiza nombres, apellidos, rol, `is_active` o contraseña |

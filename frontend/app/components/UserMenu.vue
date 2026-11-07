@@ -15,7 +15,6 @@ const appConfig = useAppConfig()
 const colors = ['red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'violet', 'purple', 'fuchsia', 'pink', 'rose']
 const neutrals = ['slate', 'gray', 'zinc', 'neutral', 'stone', 'taupe', 'mauve', 'mist', 'olive']
 
-
 const nombreCompleto = computed(() =>
   [user.value?.nombres, user.value?.apellidos].filter(Boolean).join(' ')
   || user.value?.username
@@ -49,85 +48,84 @@ const items = computed<DropdownMenuItem[][]>(() => [
   }],
   [
 
+    {
+      label: 'Tema',
+      icon: 'i-lucide-palette',
+      children: [{
+        label: 'Primario',
+        slot: 'chip',
+        chip: appConfig.ui.colors.primary,
+        content: {
+          align: 'center',
+          collisionPadding: 16
+        },
+        children: colors.map(color => ({
+          label: color,
+          chip: color,
+          slot: 'chip',
+          checked: appConfig.ui.colors.primary === color,
+          type: 'checkbox',
+          onSelect: (e) => {
+            e.preventDefault()
 
-  {
-  label: 'Tema',
-  icon: 'i-lucide-palette',
-  children: [{
-    label: 'Primario',
-    slot: 'chip',
-    chip: appConfig.ui.colors.primary,
-    content: {
-      align: 'center',
-      collisionPadding: 16
-    },
-    children: colors.map(color => ({
-      label: color,
-      chip: color,
-      slot: 'chip',
-      checked: appConfig.ui.colors.primary === color,
-      type: 'checkbox',
-      onSelect: (e) => {
-        e.preventDefault()
+            appConfig.ui.colors.primary = color
+          }
+        }))
+      },
+      {
+        label: 'Neutral',
+        slot: 'chip',
+        chip: appConfig.ui.colors.neutral === 'neutral' ? 'old-neutral' : appConfig.ui.colors.neutral,
+        content: {
+          align: 'end',
+          collisionPadding: 16
+        },
+        children: neutrals.map(color => ({
+          label: color,
+          chip: color === 'neutral' ? 'old-neutral' : color,
+          slot: 'chip',
+          type: 'checkbox',
+          checked: appConfig.ui.colors.neutral === color,
+          onSelect: (e) => {
+            e.preventDefault()
 
-        appConfig.ui.colors.primary = color
+            appConfig.ui.colors.neutral = color
+          }
+        }))
       }
-    }))
-  },
-   {
-    label: 'Neutral',
-    slot: 'chip',
-    chip: appConfig.ui.colors.neutral === 'neutral' ? 'old-neutral' : appConfig.ui.colors.neutral,
-    content: {
-      align: 'end',
-      collisionPadding: 16
-    },
-    children: neutrals.map(color => ({
-      label: color,
-      chip: color === 'neutral' ? 'old-neutral' : color,
-      slot: 'chip',
-      type: 'checkbox',
-      checked: appConfig.ui.colors.neutral === color,
-      onSelect: (e) => {
-        e.preventDefault()
-
-        appConfig.ui.colors.neutral = color
-      }
-    }))
-  }
-]
-},{
-    label: 'Apariencia',
-    icon: 'i-lucide-sun-moon',
-    children: [{
-      label: 'Claro',
-      icon: 'i-lucide-sun',
-      type: 'checkbox',
-      checked: colorMode.value === 'light',
-      onSelect(e: Event) {
-        e.preventDefault()
-        colorMode.preference = 'light'
-      }
+      ]
     }, {
-      label: 'Oscuro',
-      icon: 'i-lucide-moon',
-      type: 'checkbox',
-      checked: colorMode.value === 'dark',
-      onSelect(e: Event) {
-        e.preventDefault()
-        colorMode.preference = 'dark'
-      }
-    }, {
-      label: 'Sistema',
-      icon: 'i-lucide-monitor',
-      type: 'checkbox',
-      checked: colorMode.preference === 'system',
-      onSelect(e: Event) {
-        e.preventDefault()
-        colorMode.preference = 'system'
-      }
-    }]
-  }],
+      label: 'Apariencia',
+      icon: 'i-lucide-sun-moon',
+      children: [{
+        label: 'Claro',
+        icon: 'i-lucide-sun',
+        type: 'checkbox',
+        checked: colorMode.value === 'light',
+        onSelect(e: Event) {
+          e.preventDefault()
+          colorMode.preference = 'light'
+        }
+      }, {
+        label: 'Oscuro',
+        icon: 'i-lucide-moon',
+        type: 'checkbox',
+        checked: colorMode.value === 'dark',
+        onSelect(e: Event) {
+          e.preventDefault()
+          colorMode.preference = 'dark'
+        }
+      }, {
+        label: 'Sistema',
+        icon: 'i-lucide-monitor',
+        type: 'checkbox',
+        checked: colorMode.preference === 'system',
+        onSelect(e: Event) {
+          e.preventDefault()
+          colorMode.preference = 'system'
+        }
+      }]
+    }],
   [{
     label: 'Cerrar sesión',
     icon: 'i-lucide-log-out',
