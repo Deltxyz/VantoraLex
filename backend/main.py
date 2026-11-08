@@ -8,6 +8,7 @@ import uvicorn
 from routers.actuaciones import router as actuaciones_router
 from routers.auditoria import router as auditoria_router
 from routers.auth import router as auth_router
+from routers.clientes import router as clientes_router
 from routers.expedientes import router as expedientes_router
 from routers.plazos import router as plazos_router
 from routers.usuarios import router as usuarios_router
@@ -46,6 +47,7 @@ app.add_middleware(
 
 app.include_router(auth_router, prefix="/api/v1", tags=["Auth & Cuentas"])
 app.include_router(usuarios_router, prefix="/api/v1", tags=["Usuarios"])
+app.include_router(clientes_router, prefix="/api/v1", tags=["Clientes"])
 app.include_router(expedientes_router, prefix="/api/v1", tags=["Expedientes"])
 app.include_router(plazos_router, prefix="/api/v1", tags=["Plazos fatales"])
 app.include_router(actuaciones_router, prefix="/api/v1", tags=["Actuaciones"])

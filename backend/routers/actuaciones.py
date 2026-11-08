@@ -27,11 +27,13 @@ ACTUACION_SELECT = """
     SELECT a.id, a.estudio_id, a.expediente_id, a.fecha, a.tipo,
            a.descripcion, a.responsable_id, a.created_at, a.updated_at,
            e.codigo AS expediente_codigo,
-           e.cliente AS expediente_cliente,
+           c.nombre AS expediente_cliente,
            NULLIF(TRIM(CONCAT_WS(' ', u.nombres, u.apellidos)), '') AS responsable
     FROM actuacion a
     JOIN expediente e
         ON e.id = a.expediente_id AND e.estudio_id = a.estudio_id
+    JOIN cliente c
+        ON c.id = e.cliente_id AND c.estudio_id = e.estudio_id
     LEFT JOIN "user" u
         ON u.id = a.responsable_id AND u.estudio_id = a.estudio_id
 """

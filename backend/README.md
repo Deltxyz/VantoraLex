@@ -45,6 +45,9 @@ psql "$POSTGRES_URL" -f ../docs/migrations/003_actuaciones.sql
 
 # Base existente sin bitácora de auditoría:
 psql "$POSTGRES_URL" -f ../docs/migrations/004_auditoria.sql
+
+# Base existente con `expediente.cliente` como texto libre → entidad `cliente`:
+psql "$POSTGRES_URL" -f ../docs/migrations/005_clientes.sql
 ```
 
 `docs/database.sql` crea:
@@ -52,7 +55,8 @@ psql "$POSTGRES_URL" -f ../docs/migrations/004_auditoria.sql
 - `estudio` (tenant).
 - `rol` con `estudio_id` y los roles por defecto `administrador`, `abogado` y `asistente`.
 - `"user"` con `estudio_id`, datos de usuario y una FK compuesta `(role_id, estudio_id)` hacia `rol`, que impide asignar roles de otro estudio.
-- `expediente` con `estudio_id`, código único por estudio y estado `activo`/`archivado`.
+- `cliente` con `estudio_id`, nombre normalizado (dedupe de tildes/espacios) y documento/contacto opcionales.
+- `expediente` con `estudio_id`, `cliente_id` (FK a `cliente`), código único por estudio y estado `activo`/`archivado`.
 - `plazo` fatal con FK compuesta `(expediente_id, estudio_id)`, tipo, fecha de vencimiento, estado y responsable opcional del mismo estudio.
 - `actuacion` con fecha, tipo, descripción y responsable; es el historial cronológico del expediente.
 - `auditoria` con el usuario, acción, entidad, detalle y fecha de cada movimiento del estudio.
@@ -113,8 +117,8 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 
 - Cada estudio nuevo recibe `administrador`, `abogado` y `asistente`; el administrador puede crear más con `POST /api/v1/usuarios/roles`.
 - `administrador`: gestiona usuarios, roles, activación y contraseñas **solo de su estudio**.
-- `administrador` / `abogado`: registran expedientes, plazos fatales y actuaciones; archivan, marcan cumplidos y editan el historial.
-- `asistente`: consulta expedientes, plazos, actuaciones y personal del estudio, pero no modifica nada.
+- `administrador` / `abogado`: registran clientes, expedientes, plazos fatales y actuaciones; archivan, marcan cumplidos y editan el historial.
+- `asistente`: consulta clientes, expedientes, plazos, actuaciones y personal del estudio, pero no modifica nada.
 - `administrador`: además consulta la bitácora de auditoría del estudio.
 - `/usuarios/responsables` devuelve el personal activo del estudio para asignar plazos; está disponible para cualquier usuario autenticado.
 - Las rutas de cuentas, movimientos y honorarios todavía no están implementadas en el backend.
@@ -135,6 +139,10 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 | GET | `/api/v1/usuarios/roles` | Cookie + admin | Lista los roles del estudio |
 | POST | `/api/v1/usuarios/roles` | Cookie + admin | Crea un rol propio del estudio |
 | GET | `/api/v1/usuarios/responsables` | Cookie | Personal activo del estudio para asignar plazos |
+| GET | `/api/v1/clientes/` | Cookie | Lista o busca clientes con sus contadores de expedientes |
+| POST | `/api/v1/clientes/` | Cookie + admin/abogado | Registra un cliente (basta el nombre) |
+| GET | `/api/v1/clientes/{id}` | Cookie | Obtiene la ficha de un cliente |
+| PATCH | `/api/v1/clientes/{id}` | Cookie + admin/abogado | Actualiza los datos de un cliente |
 | GET | `/api/v1/expedientes/` | Cookie | Lista expedientes con plazos pendientes y próximo vencimiento |
 | POST | `/api/v1/expedientes/` | Cookie + admin/abogado | Registra un expediente |
 | GET | `/api/v1/expedientes/{id}` | Cookie | Obtiene un expediente del estudio |
@@ -178,11 +186,13 @@ curl -i -X POST http://localhost:8000/api/v1/auth/register \
 main.py                 # FastAPI, CORS, lifespan del pool y routers
 routers/auth.py         # Registro, login, logout y /me
 routers/usuarios.py     # CRUD de usuarios y roles (admin) + responsables
+routers/clientes.py     # Clientes del estudio (alta rápida y dedupe por nombre)
 routers/expedientes.py  # Expedientes del estudio y su próximo vencimiento
 routers/plazos.py       # Plazos fatales, prioridad y cumplimiento
 routers/actuaciones.py  # Historial cronológico por expediente
 routers/auditoria.py    # Consulta de la bitácora (admin)
 services/auditoria.py   # Registro best-effort de movimientos
+services/clientes.py    # Normalización de nombres y alta/obtención de clientes
 services/security.py    # bcrypt, JWT, cookie y require_role
 database/database.py    # Pool de asyncpg y dependencia get_db
 ```
@@ -221,10 +231,11 @@ Reglas de negocio:
 
 ## Auditoría
 
-Cada acción de escritura sobre usuarios, roles, expedientes, plazos y actuaciones
-registra una fila en `auditoria` con el `estudio_id` del actor, su `username`
-(snapshot), la acción, la entidad afectada y un detalle legible. También se
-auditan los inicios de sesión y los intentos fallidos de usuarios existentes.
+Cada acción de escritura sobre usuarios, roles, clientes, expedientes, plazos y
+actuaciones registra una fila en `auditoria` con el `estudio_id` del actor, su
+`username` (snapshot), la acción, la entidad afectada y un detalle legible.
+También se auditan los inicios de sesión y los intentos fallidos de usuarios
+existentes.
 
 - `GET /api/v1/auditoria/` es **solo para administradores** y filtra por
   `accion`, `entidad`, `user_id`, `desde`, `hasta` y `q`.

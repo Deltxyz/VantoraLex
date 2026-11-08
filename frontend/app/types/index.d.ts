@@ -46,12 +46,41 @@ export interface PasswordUpdatePayload {
   new_password: string
 }
 
+export type ClienteTipoDocumento = 'DNI' | 'RUC' | 'CE' | 'PASAPORTE' | 'OTRO'
+
+export interface Cliente {
+  id: number
+  nombre: string
+  tipo_documento: ClienteTipoDocumento
+  numero_documento: string | null
+  telefono: string
+  email: string
+  direccion: string
+  notas: string
+  expedientes_count: number
+  expedientes_activos: number
+  created_at: string
+  updated_at: string
+}
+
+export interface ClientePayload {
+  nombre: string
+  tipo_documento?: ClienteTipoDocumento
+  numero_documento?: string | null
+  telefono?: string
+  email?: string
+  direccion?: string
+  notas?: string
+}
+
 export type ExpedienteEstado = 'activo' | 'archivado'
 
 export interface Expediente {
   id: number
   codigo: string
+  cliente_id: number
   cliente: string
+  cliente_documento: string | null
   materia: string
   juzgado: string
   estado: ExpedienteEstado
@@ -63,7 +92,7 @@ export interface Expediente {
 
 export interface ExpedientePayload {
   codigo: string
-  cliente: string
+  cliente_id: number
   materia: string
   juzgado: string
   estado: ExpedienteEstado

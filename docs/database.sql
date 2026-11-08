@@ -42,23 +42,52 @@ CREATE TABLE "user" (
 CREATE INDEX idx_user_estudio ON "user" (estudio_id);
 CREATE INDEX idx_rol_estudio ON rol (estudio_id);
 
+-- Cliente del estudio. El alta rápida solo exige el nombre; el documento y
+-- el contacto son opcionales. `nombre_normalizado` evita duplicados por
+-- tildes o espacios ("Juan Perez" / "Juan Pérez").
+CREATE TABLE cliente (
+    id SERIAL PRIMARY KEY,
+    estudio_id INT NOT NULL REFERENCES estudio(id) ON DELETE CASCADE,
+    nombre VARCHAR(150) NOT NULL,
+    nombre_normalizado VARCHAR(150) NOT NULL,
+    tipo_documento VARCHAR(10) NOT NULL DEFAULT 'DNI'
+        CHECK (tipo_documento IN ('DNI', 'RUC', 'CE', 'PASAPORTE', 'OTRO')),
+    numero_documento VARCHAR(20),
+    telefono VARCHAR(30) NOT NULL DEFAULT '',
+    email VARCHAR(150) NOT NULL DEFAULT '',
+    direccion VARCHAR(200) NOT NULL DEFAULT '',
+    notas VARCHAR(500) NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (id, estudio_id)
+);
+
+CREATE UNIQUE INDEX uq_cliente_nombre_estudio ON cliente (estudio_id, nombre_normalizado);
+CREATE UNIQUE INDEX uq_cliente_documento_estudio ON cliente (estudio_id, numero_documento)
+    WHERE numero_documento IS NOT NULL;
+CREATE INDEX idx_cliente_estudio ON cliente (estudio_id);
+
 -- Expediente judicial del estudio. Es el soporte de los plazos fatales.
 CREATE TABLE expediente (
     id SERIAL PRIMARY KEY,
     estudio_id INT NOT NULL REFERENCES estudio(id) ON DELETE CASCADE,
     codigo VARCHAR(50) NOT NULL,
-    cliente VARCHAR(150) NOT NULL,
+    cliente_id INT NOT NULL,
     materia VARCHAR(100) NOT NULL,
     juzgado VARCHAR(150) NOT NULL DEFAULT '',
     estado VARCHAR(20) NOT NULL DEFAULT 'activo'
         CHECK (estado IN ('activo', 'archivado')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT fk_expediente_cliente_estudio
+        FOREIGN KEY (cliente_id, estudio_id)
+        REFERENCES cliente(id, estudio_id),
     UNIQUE (estudio_id, codigo),
     UNIQUE (id, estudio_id)
 );
 
 CREATE INDEX idx_expediente_estudio ON expediente (estudio_id);
+CREATE INDEX idx_expediente_cliente ON expediente (cliente_id);
 
 -- Plazo fatal: el núcleo del producto. La FK compuesta impide que un plazo
 -- apunte a un expediente de otro estudio; el responsable se valida en la API.

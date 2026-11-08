@@ -21,11 +21,13 @@ PLAZO_SELECT = """
            p.fecha_vencimiento, p.estado, p.responsable_id, p.created_at,
            p.updated_at,
            e.codigo AS expediente_codigo,
-           e.cliente AS expediente_cliente,
+           c.nombre AS expediente_cliente,
            NULLIF(TRIM(CONCAT_WS(' ', u.nombres, u.apellidos)), '') AS responsable
     FROM plazo p
     JOIN expediente e
         ON e.id = p.expediente_id AND e.estudio_id = p.estudio_id
+    JOIN cliente c
+        ON c.id = e.cliente_id AND c.estudio_id = e.estudio_id
     LEFT JOIN "user" u
         ON u.id = p.responsable_id AND u.estudio_id = p.estudio_id
 """
