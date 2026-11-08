@@ -45,6 +45,12 @@ export const NAV_ITEMS: NavItem[][] = [
       to: '/buzon',
       roles: ['administrador', 'abogado', 'asistente']
     },
+    // {
+    //   label: 'Plantillas',
+    //   icon: 'i-lucide-file-text',
+    //   to: '/plantillas',
+    //   roles: ['administrador', 'abogado', 'asistente']
+    // },
     {
       label: 'Calendario',
       icon: 'i-lucide-calendar-days',

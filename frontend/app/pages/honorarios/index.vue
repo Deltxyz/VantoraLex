@@ -285,6 +285,13 @@ const pagination = ref({ pageIndex: 0, pageSize: 10 })
 
         <template #right>
           <div class="flex items-center gap-2">
+            <ExportMenu
+              recurso="honorarios"
+              :query="{
+                estado: filtroEstado === 'todos' ? undefined : filtroEstado,
+                cliente_id: filtroCliente || undefined
+              }"
+            />
             <UButton
               to="/honorarios/reportes"
               label="Reporte"

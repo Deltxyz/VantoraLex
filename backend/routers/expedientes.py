@@ -1,13 +1,24 @@
-import asyncpg
+import csv
+import unicodedata
 from datetime import date, datetime
+from io import StringIO
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+import asyncpg
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel, Field
 
 from database.database import get_db
 from services.auditoria import registrar_auditoria
-from services.clientes import obtener_o_crear_cliente
+from services.clientes import normalizar_nombre, obtener_o_crear_cliente
 from services.security import require_role
 
 router = APIRouter(prefix="/expedientes", tags=["Expedientes"])
@@ -67,6 +78,18 @@ class ExpedienteUpdate(BaseModel):
     estado: ExpedienteEstado | None = None
 
 
+class ImportacionError(BaseModel):
+    fila: int
+    mensaje: str
+
+
+class ImportacionResultado(BaseModel):
+    total: int
+    creados: int
+    omitidos: int
+    errores: list[ImportacionError] = []
+
+
 async def _resolver_cliente(
     db: asyncpg.Connection,
     estudio_id: int,
@@ -109,6 +132,209 @@ async def _fetch_expediente(
         estudio_id,
     )
     return dict(row) if row else None
+
+
+# --- Importación CSV ---
+MAX_CSV_BYTES = 2 * 1024 * 1024
+MAX_CSV_FILAS = 1000
+TIPOS_DOCUMENTO = {"DNI", "RUC", "CE", "PASAPORTE", "OTRO"}
+ALIAS_COLUMNAS: dict[str, tuple[str, ...]] = {
+    "codigo": (
+        "codigo",
+        "expediente",
+        "nro_expediente",
+        "numero_expediente",
+        "nro_carpeta",
+    ),
+    "cliente": (
+        "cliente",
+        "cliente_nombre",
+        "nombre_cliente",
+        "demandante",
+        "demandado",
+    ),
+    "documento": (
+        "documento",
+        "numero_documento",
+        "nro_documento",
+        "dni",
+        "ruc",
+    ),
+    "tipo_documento": ("tipo_documento", "tipo_doc", "tipo"),
+    "materia": ("materia", "especialidad"),
+    "juzgado": ("juzgado", "sede", "juzgado_sede"),
+    "estado": ("estado",),
+    "cliente_id": ("cliente_id", "id_cliente"),
+}
+
+
+def _sin_acentos(texto: str) -> str:
+    return "".join(
+        caracter
+        for caracter in unicodedata.normalize("NFD", texto)
+        if unicodedata.category(caracter) != "Mn"
+    )
+
+
+def _normalizar_encabezado(encabezado: str) -> str:
+    limpio = _sin_acentos(encabezado or "").strip().lower()
+    return "_".join(limpio.replace("-", " ").split())
+
+
+def _valor(fila: dict[str, str], columna: str) -> str:
+    for alias in ALIAS_COLUMNAS[columna]:
+        valor = fila.get(alias)
+        if valor and str(valor).strip():
+            return str(valor).strip()
+    return ""
+
+
+def _tipo_documento(valor: str, numero: str) -> str:
+    tipo = _sin_acentos(valor).strip().upper()
+    if tipo in TIPOS_DOCUMENTO:
+        return tipo
+    if numero.isdigit() and len(numero) == 11:
+        return "RUC"
+    if numero.isdigit() and len(numero) == 8:
+        return "DNI"
+    return "DNI" if not numero else "OTRO"
+
+
+async def _cliente_para_importacion(
+    db: asyncpg.Connection,
+    estudio_id: int,
+    nombre: str,
+    tipo_documento: str,
+    numero_documento: str,
+) -> tuple[int, bool]:
+    """Busca por documento, luego por nombre y, si no existe, lo crea."""
+    if numero_documento:
+        existente = await db.fetchval(
+            """
+            SELECT id FROM cliente
+            WHERE estudio_id = $1 AND numero_documento = $2
+            """,
+            estudio_id,
+            numero_documento,
+        )
+        if existente:
+            return existente, False
+
+    clave = normalizar_nombre(nombre)
+    existente = await db.fetchval(
+        """
+        SELECT id FROM cliente
+        WHERE estudio_id = $1 AND nombre_normalizado = $2
+        """,
+        estudio_id,
+        clave,
+    )
+    if existente:
+        return existente, False
+
+    try:
+        cliente_id = await db.fetchval(
+            """
+            INSERT INTO cliente
+                (estudio_id, nombre, nombre_normalizado, tipo_documento,
+                 numero_documento)
+            VALUES ($1, $2, $3, $4, $5)
+            RETURNING id
+            """,
+            estudio_id,
+            nombre,
+            clave,
+            tipo_documento,
+            numero_documento or None,
+        )
+        return cliente_id, True
+    except asyncpg.UniqueViolationError:
+        # Otra fila o petición creó el cliente entre la búsqueda y el insert.
+        existente = await db.fetchval(
+            """
+            SELECT id FROM cliente
+            WHERE estudio_id = $1
+              AND (
+                  numero_documento = $2
+                  OR nombre_normalizado = $3
+              )
+            ORDER BY (numero_documento = $2) DESC
+            LIMIT 1
+            """,
+            estudio_id,
+            numero_documento or None,
+            clave,
+        )
+        if existente:
+            return existente, False
+        raise
+
+
+def _leer_csv(contenido: bytes) -> list[dict[str, str]]:
+    if not contenido:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El archivo CSV está vacío",
+        )
+    if len(contenido) > MAX_CSV_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="El CSV supera el máximo de 2 MB",
+        )
+
+    try:
+        texto = contenido.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        texto = contenido.decode("latin-1")
+
+    muestra = texto[:4096]
+    try:
+        dialecto = csv.Sniffer().sniff(muestra, delimiters=",;")
+        delimitador = dialecto.delimiter
+    except csv.Error:
+        delimitador = ","
+
+    lector = csv.DictReader(StringIO(texto), delimiter=delimitador)
+    if not lector.fieldnames:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El CSV no tiene encabezados",
+        )
+
+    columnas = {_normalizar_encabezado(nombre) for nombre in lector.fieldnames}
+    requeridas = {"codigo", "cliente", "materia"}
+    faltantes = [
+        columna
+        for columna in sorted(requeridas)
+        if not any(alias in columnas for alias in ALIAS_COLUMNAS[columna])
+    ]
+    if faltantes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Faltan columnas obligatorias: "
+                + ", ".join(faltantes)
+                + ". Descarga la plantilla para ver el formato."
+            ),
+        )
+
+    filas: list[dict[str, str]] = []
+    for original in lector:
+        fila = {
+            _normalizar_encabezado(clave): (valor or "")
+            for clave, valor in original.items()
+            if clave is not None
+        }
+        if not any(str(valor).strip() for valor in fila.values()):
+            continue
+        filas.append(fila)
+        if len(filas) > MAX_CSV_FILAS:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"El CSV supera el máximo de {MAX_CSV_FILAS} filas",
+            )
+
+    return filas
 
 
 #### ENDPOINTS ####
@@ -213,6 +439,150 @@ async def crear_expediente(
         f"{expediente['codigo']} · {expediente['cliente']}",
     )
     return expediente
+
+
+@router.post(
+    "/importar",
+    response_model=ImportacionResultado,
+    summary="Importar expedientes desde un CSV (administrador o abogado)",
+)
+async def importar_expedientes(
+    archivo: UploadFile = File(...),
+    current_user: dict = Depends(require_role(GESTORES)),
+    db: asyncpg.Connection = Depends(get_db),
+):
+    estudio_id = current_user["estudio_id"]
+    contenido = await archivo.read(MAX_CSV_BYTES + 1)
+    filas = _leer_csv(contenido)
+
+    creados = 0
+    omitidos = 0
+    errores: list[dict] = []
+
+    for indice, fila in enumerate(filas, start=2):
+        codigo = _valor(fila, "codigo").upper()[:50]
+        materia = _valor(fila, "materia")[:100]
+        juzgado = _valor(fila, "juzgado")[:150]
+        estado = _valor(fila, "estado").lower() or "activo"
+        cliente_id_csv = _valor(fila, "cliente_id")
+
+        if len(codigo) < 2:
+            omitidos += 1
+            errores.append({"fila": indice, "mensaje": "Falta el código"})
+            continue
+        if len(materia) < 2:
+            omitidos += 1
+            errores.append({"fila": indice, "mensaje": "Falta la materia"})
+            continue
+        if estado not in ("activo", "archivado"):
+            omitidos += 1
+            errores.append(
+                {
+                    "fila": indice,
+                    "mensaje": "Estado inválido: usa activo o archivado",
+                }
+            )
+            continue
+
+        cliente_id: int | None = None
+        cliente_creado = False
+
+        if cliente_id_csv:
+            try:
+                cliente_id = int(cliente_id_csv)
+            except ValueError:
+                cliente_id = None
+            if cliente_id is None or not await db.fetchval(
+                "SELECT 1 FROM cliente WHERE id = $1 AND estudio_id = $2",
+                cliente_id,
+                estudio_id,
+            ):
+                omitidos += 1
+                errores.append(
+                    {
+                        "fila": indice,
+                        "mensaje": f"cliente_id inválido: {cliente_id_csv}",
+                    }
+                )
+                continue
+        else:
+            nombre = _valor(fila, "cliente")[:150]
+            if len(nombre) < 2:
+                omitidos += 1
+                errores.append(
+                    {"fila": indice, "mensaje": "Falta el nombre del cliente"}
+                )
+                continue
+            documento = _valor(fila, "documento")[:20]
+            tipo_documento = _tipo_documento(
+                _valor(fila, "tipo_documento"), documento
+            )
+            cliente_id, cliente_creado = await _cliente_para_importacion(
+                db, estudio_id, nombre, tipo_documento, documento
+            )
+
+        try:
+            expediente_id = await db.fetchval(
+                """
+                INSERT INTO expediente
+                    (estudio_id, codigo, cliente_id, materia, juzgado, estado)
+                VALUES ($1, $2, $3, $4, $5, $6)
+                RETURNING id
+                """,
+                estudio_id,
+                codigo,
+                cliente_id,
+                materia,
+                juzgado,
+                estado,
+            )
+        except asyncpg.UniqueViolationError:
+            omitidos += 1
+            errores.append(
+                {
+                    "fila": indice,
+                    "mensaje": f"El expediente {codigo} ya existe",
+                }
+            )
+            continue
+
+        creados += 1
+        if cliente_creado:
+            await registrar_auditoria(
+                db,
+                current_user,
+                "crear",
+                "cliente",
+                cliente_id,
+                f"Alta por importación CSV (fila {indice})",
+            )
+        await registrar_auditoria(
+            db,
+            current_user,
+            "crear",
+            "expediente",
+            expediente_id,
+            f"{codigo} · importado por CSV (fila {indice})",
+        )
+
+    await registrar_auditoria(
+        db,
+        current_user,
+        "crear",
+        "expediente_importacion",
+        None,
+        (
+            f"Importación CSV «{archivo.filename or 'sin nombre'}»: "
+            f"{creados} creados, {omitidos} omitidos de {len(filas)}"
+        ),
+    )
+
+    return {
+        "total": len(filas),
+        "creados": creados,
+        "omitidos": omitidos,
+        "errores": errores,
+    }
 
 
 @router.get(

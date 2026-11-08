@@ -253,6 +253,32 @@ CREATE TABLE pago (
 CREATE INDEX idx_pago_estudio_fecha ON pago (estudio_id, fecha DESC);
 CREATE INDEX idx_pago_honorario ON pago (honorario_id, fecha DESC);
 
+-- Plantillas de escritos del estudio. El contenido admite variables como
+-- {{cliente}}, {{expediente}} o {{juzgado}}, que la API sustituye al generar
+-- el escrito con los datos reales del expediente.
+CREATE TABLE plantilla_escrito (
+    id SERIAL PRIMARY KEY,
+    estudio_id INT NOT NULL REFERENCES estudio(id) ON DELETE CASCADE,
+    nombre VARCHAR(150) NOT NULL,
+    tipo VARCHAR(30) NOT NULL DEFAULT 'escrito'
+        CHECK (
+            tipo IN (
+                'demanda', 'contestacion', 'escrito', 'resolucion', 'carta',
+                'otro'
+            )
+        ),
+    contenido TEXT NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_by INT REFERENCES "user"(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (estudio_id, nombre),
+    UNIQUE (id, estudio_id)
+);
+
+CREATE INDEX idx_plantilla_escrito_estudio
+    ON plantilla_escrito (estudio_id, tipo);
+
 -- Buzón manual de notificaciones SINOE/CEJ. El Poder Judicial no expone API,
 -- así que el estudio sube el PDF o pega el texto y desde aquí lo convierte en
 -- actuación y/o plazo. `actuacion_id` y `plazo_id` dejan la trazabilidad del

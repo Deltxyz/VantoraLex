@@ -23,6 +23,7 @@ const puedeGestionar = computed(() =>
 )
 
 const busqueda = ref('')
+const importOpen = ref(false)
 
 const filtrados = computed(() => {
   const termino = busqueda.value.trim().toLowerCase()
@@ -155,7 +156,18 @@ const pagination = ref({ pageIndex: 0, pageSize: 10 })
         </template>
 
         <template #right>
-          <ExpedienteAddModal v-if="puedeGestionar" @created="refresh()" />
+          <div class="flex items-center gap-2">
+            <ExportMenu recurso="expedientes" :query="{ q: busqueda }" />
+            <UButton
+              v-if="puedeGestionar"
+              label="Importar CSV"
+              icon="i-lucide-upload"
+              color="neutral"
+              variant="subtle"
+              @click="importOpen = true"
+            />
+            <ExpedienteAddModal v-if="puedeGestionar" @created="refresh()" />
+          </div>
         </template>
       </UDashboardNavbar>
     </template>
@@ -230,4 +242,6 @@ const pagination = ref({ pageIndex: 0, pageSize: 10 })
       </div>
     </template>
   </UDashboardPanel>
+
+  <ExpedienteImportModal v-model:open="importOpen" @imported="refresh()" />
 </template>

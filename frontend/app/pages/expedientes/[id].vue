@@ -59,6 +59,7 @@ const {
 
 const honorarioOpen = ref(false)
 const notificacionOpen = ref(false)
+const plantillaOpen = ref(false)
 
 const puedeGestionar = computed(() =>
   ['administrador', 'abogado'].includes(me.value?.role ?? '')
@@ -154,6 +155,14 @@ async function toggleEstadoExpediente() {
               v-if="expediente"
               :expediente-id="expedienteId"
               @created="refrescarTodo"
+            />
+            <UButton
+              v-if="expediente"
+              label="Plantilla"
+              icon="i-lucide-file-text"
+              color="primary"
+              variant="subtle"
+              @click="plantillaOpen = true"
             />
             <UButton
               v-if="expediente"
@@ -542,6 +551,12 @@ async function toggleEstadoExpediente() {
           v-model:open="notificacionOpen"
           :expediente-id="expedienteId"
           @saved="refrescarTodo"
+        />
+
+        <PlantillaGenerarModal
+          v-if="expediente"
+          v-model:open="plantillaOpen"
+          :expediente-id="expedienteId"
         />
       </div>
 

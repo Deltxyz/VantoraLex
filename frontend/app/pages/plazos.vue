@@ -214,11 +214,21 @@ const pagination = ref({ pageIndex: 0, pageSize: 10 })
         </template>
 
         <template #right>
-          <PlazoAddModal
-            v-if="puedeGestionar"
-            :expediente-id="filtroExpediente || undefined"
-            @created="refresh()"
-          />
+          <div class="flex items-center gap-2">
+            <ExportMenu
+              recurso="plazos"
+              :query="{
+                estado: filtroEstado === 'todos' ? undefined : filtroEstado,
+                expediente_id: filtroExpediente || undefined,
+                q: busqueda
+              }"
+            />
+            <PlazoAddModal
+              v-if="puedeGestionar"
+              :expediente-id="filtroExpediente || undefined"
+              @created="refresh()"
+            />
+          </div>
         </template>
       </UDashboardNavbar>
     </template>

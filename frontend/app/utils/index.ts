@@ -7,6 +7,7 @@ import type {
   NotificacionSinoeEstado,
   NotificacionSinoeTipo,
   PagoMetodo,
+  PlantillaTipo,
   PlazoPrioridad,
   PlazoTipo
 } from '~/types'
@@ -368,6 +369,10 @@ export function entidadLabel(entidad: string): string {
       return 'Pago'
     case 'notificacion_sinoe':
       return 'Buzón SINOE'
+    case 'plantilla_escrito':
+      return 'Plantilla'
+    case 'expediente_importacion':
+      return 'Importación CSV'
     case 'notificacion':
       return 'Recordatorio'
     case 'sesion':
@@ -375,4 +380,34 @@ export function entidadLabel(entidad: string): string {
     default:
       return entidad
   }
+}
+
+export function plantillaTipoLabel(tipo: PlantillaTipo): string {
+  switch (tipo) {
+    case 'demanda':
+      return 'Demanda'
+    case 'contestacion':
+      return 'Contestación'
+    case 'resolucion':
+      return 'Resolución'
+    case 'carta':
+      return 'Carta'
+    case 'otro':
+      return 'Otro'
+    default:
+      return 'Escrito'
+  }
+}
+
+/**
+ * Dispara la descarga de un archivo servido por la API. Las cookies viajan
+ * solas porque la URL es del mismo origen (o del API configurado).
+ */
+export function descargarArchivo(url: string): void {
+  const enlace = document.createElement('a')
+  enlace.href = url
+  enlace.rel = 'noopener'
+  document.body.appendChild(enlace)
+  enlace.click()
+  enlace.remove()
 }

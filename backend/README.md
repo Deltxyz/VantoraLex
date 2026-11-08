@@ -57,6 +57,9 @@ psql "$POSTGRES_URL" -f ../docs/migrations/007_honorarios.sql
 
 # Base existente sin buzón SINOE/CEJ:
 psql "$POSTGRES_URL" -f ../docs/migrations/008_buzon_sinoe.sql
+
+# Base existente sin plantillas de escritos:
+psql "$POSTGRES_URL" -f ../docs/migrations/009_productividad.sql
 ```
 
 `docs/database.sql` crea:
@@ -73,6 +76,7 @@ psql "$POSTGRES_URL" -f ../docs/migrations/008_buzon_sinoe.sql
 - `honorario` como cuenta por cobrar del cliente o de un expediente, con monto, vencimiento, comprobante y notas.
 - `pago` como abono parcial o total de un honorario, con método, referencia y comprobante.
 - `notificacion_sinoe` como registro manual de una notificación del Poder Judicial, con PDF o texto, expediente asociado y vínculos a la actuación/plazo que generó.
+- `plantilla_escrito` con las plantillas de escritos del estudio y sus variables (`{{cliente}}`, `{{expediente}}`, `{{juzgado}}`, etc.).
 - Un estudio de desarrollo con un administrador: usuario `admin`, contraseña `admin`.
 
 > Cambia esa contraseña fuera de desarrollo. El `username` es único global porque el login solo pide usuario.
@@ -138,6 +142,8 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 - `/usuarios/responsables` devuelve el personal activo del estudio para asignar plazos; está disponible para cualquier usuario autenticado.
 - `administrador` / `abogado`: registran honorarios y pagos; `asistente` solo consulta la cartera y los reportes.
 - `administrador` / `abogado`: registran y convierten notificaciones del buzón SINOE/CEJ; `asistente` solo consulta.
+- Cualquier usuario autenticado usa la búsqueda global, las exportaciones y las plantillas activas.
+- `administrador` / `abogado`: crean, editan e importan expedientes desde CSV y gestionan las plantillas de escritos.
 - Las rutas de cuentas y movimientos bancarios todavía no están implementadas en el backend.
 
 ## Endpoints
@@ -164,6 +170,7 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 | POST | `/api/v1/expedientes/` | Cookie + admin/abogado | Registra un expediente |
 | GET | `/api/v1/expedientes/{id}` | Cookie | Obtiene un expediente del estudio |
 | PATCH | `/api/v1/expedientes/{id}` | Cookie + admin/abogado | Actualiza o archiva un expediente |
+| POST | `/api/v1/expedientes/importar` | Cookie + admin/abogado | Importa expedientes desde un CSV (multipart) |
 | GET | `/api/v1/plazos/` | Cookie | Lista plazos con `dias_restantes` y `prioridad` |
 | POST | `/api/v1/plazos/` | Cookie + admin/abogado | Registra un plazo fatal |
 | PATCH | `/api/v1/plazos/{id}` | Cookie + admin/abogado | Actualiza, marca cumplido o reabre un plazo |
@@ -190,6 +197,18 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 | PATCH | `/api/v1/notificaciones/{id}` | Cookie + admin/abogado | Edita título, texto, expediente o la archiva |
 | DELETE | `/api/v1/notificaciones/{id}` | Cookie + admin/abogado | Elimina una notificación sin conversiones |
 | POST | `/api/v1/notificaciones/{id}/convertir` | Cookie + admin/abogado | Crea actuación y/o plazo y deja los vínculos |
+| GET | `/api/v1/plantillas/` | Cookie | Lista las plantillas activas (o todas con `incluir_inactivas`) |
+| GET | `/api/v1/plantillas/variables` | Cookie | Variables disponibles para las plantillas |
+| POST | `/api/v1/plantillas/` | Cookie + admin/abogado | Crea una plantilla de escrito |
+| GET | `/api/v1/plantillas/{id}` | Cookie | Obtiene una plantilla del estudio |
+| PATCH | `/api/v1/plantillas/{id}` | Cookie + admin/abogado | Edita o activa/desactiva una plantilla |
+| DELETE | `/api/v1/plantillas/{id}` | Cookie + admin/abogado | Elimina una plantilla |
+| POST | `/api/v1/plantillas/{id}/generar` | Cookie | Genera el escrito con los datos de un expediente |
+| GET | `/api/v1/busqueda/` | Cookie | Busca expedientes y clientes por código, nombre o DNI/RUC |
+| GET | `/api/v1/exportar/expedientes` | Cookie | Exporta expedientes a XLSX o PDF (`formato`) |
+| GET | `/api/v1/exportar/clientes` | Cookie | Exporta clientes a XLSX o PDF |
+| GET | `/api/v1/exportar/plazos` | Cookie | Exporta plazos a XLSX o PDF |
+| GET | `/api/v1/exportar/honorarios` | Cookie | Exporta la cartera a XLSX o PDF |
 | GET | `/api/v1/recordatorios/` | Cookie | Lista los recordatorios del usuario autenticado |
 | GET | `/api/v1/recordatorios/no-leidas` | Cookie | Cuenta los recordatorios no leídos |
 | PATCH | `/api/v1/recordatorios/{id}/leer` | Cookie | Marca un recordatorio como leído |
@@ -333,6 +352,27 @@ pero trazable:
 - Filtros de `GET /notificaciones/`: `estado`, `expediente_id`,
   `desde`/`hasta` (fecha de notificación), `q` y `limit`.
 
+## Productividad
+
+- **Búsqueda global**: `GET /busqueda/?q=` busca en expedientes (código,
+  materia, juzgado, cliente y documento) y clientes (nombre, DNI/RUC, teléfono
+  y correo). Devuelve hasta 8 resultados por grupo; con menos de 2 caracteres
+  responde vacío. La UI la expone en el buscador del sidebar (`Ctrl/Cmd + K`).
+- **Exportaciones**: `GET /exportar/{expedientes|clientes|plazos|honorarios}`
+  con `formato=xlsx|pdf` y los mismos filtros del listado (`q`, `estado`,
+  `cliente_id`, `expediente_id`, fechas). Se generan en memoria con `openpyxl`
+  y `fpdf2`; nunca se escriben archivos en disco.
+- **Importación CSV de expedientes**: `POST /expedientes/importar` acepta
+  `codigo`, `cliente`, `materia` (obligatorias) y `documento`,
+  `tipo_documento`, `juzgado`, `estado` (opcionales). Reutiliza clientes por
+  documento o nombre normalizado, informa fila por fila los errores y limita a
+  1 000 filas / 2 MB. La plantilla se descarga desde la UI.
+- **Plantillas de escritos**: CRUD por estudio y `POST /plantillas/{id}/generar`
+  con `expediente_id` opcional. Sustituye `{{cliente}}`,
+  `{{cliente_documento}}`, `{{expediente}}`, `{{materia}}`, `{{juzgado}}`,
+  `{{estudio}}`, `{{usuario}}` y `{{fecha}}`; las variables desconocidas se
+  dejan intactas para que el abogado las complete.
+
 ## Recordatorios
 
 El resumen de plazos es **in-app**: se guarda en `notificacion` y cada usuario lo
@@ -377,12 +417,13 @@ El parámetro opcional `fecha=YYYY-MM-DD` permite generar un periodo concreto.
 ## Auditoría
 
 Cada acción de escritura sobre usuarios, roles, clientes, expedientes, plazos,
-actuaciones, honorarios, pagos, notificaciones del buzón y la generación manual
-de recordatorios registra una fila en `auditoria` con el `estudio_id` del actor,
-su `username` (snapshot), la acción, la entidad afectada y un detalle legible.
-La conversión de una notificación audita también la actuación y el plazo
-creados. También se auditan los inicios de sesión y los intentos fallidos de
-usuarios existentes.
+actuaciones, honorarios, pagos, notificaciones del buzón, plantillas de escritos
+y la generación manual de recordatorios registra una fila en `auditoria` con el
+`estudio_id` del actor, su `username` (snapshot), la acción, la entidad afectada
+y un detalle legible. La importación CSV audita cada expediente creado y deja un
+resumen del lote. La conversión de una notificación audita también la actuación
+y el plazo creados. También se auditan los inicios de sesión y los intentos
+fallidos de usuarios existentes.
 
 - `GET /api/v1/auditoria/` es **solo para administradores** y filtra por
   `accion`, `entidad`, `user_id`, `desde`, `hasta` y `q`.

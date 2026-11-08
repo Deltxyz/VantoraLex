@@ -8,10 +8,13 @@ import uvicorn
 from routers.actuaciones import router as actuaciones_router
 from routers.auditoria import router as auditoria_router
 from routers.auth import router as auth_router
+from routers.busqueda import router as busqueda_router
 from routers.clientes import router as clientes_router
 from routers.expedientes import router as expedientes_router
+from routers.exportar import router as exportar_router
 from routers.honorarios import router as honorarios_router
 from routers.notificaciones import router as notificaciones_router
+from routers.plantillas import router as plantillas_router
 from routers.plazos import router as plazos_router
 from routers.recordatorios import router as recordatorios_router
 from routers.usuarios import router as usuarios_router
@@ -56,6 +59,9 @@ app.include_router(plazos_router, prefix="/api/v1", tags=["Plazos fatales"])
 app.include_router(actuaciones_router, prefix="/api/v1", tags=["Actuaciones"])
 app.include_router(honorarios_router, prefix="/api/v1", tags=["Honorarios"])
 app.include_router(notificaciones_router, prefix="/api/v1", tags=["Buzón SINOE/CEJ"])
+app.include_router(plantillas_router, prefix="/api/v1", tags=["Plantillas de escritos"])
+app.include_router(busqueda_router, prefix="/api/v1", tags=["Búsqueda global"])
+app.include_router(exportar_router, prefix="/api/v1", tags=["Exportaciones"])
 app.include_router(recordatorios_router, prefix="/api/v1", tags=["Recordatorios"])
 app.include_router(auditoria_router, prefix="/api/v1", tags=["Auditoría"])
 

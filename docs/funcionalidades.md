@@ -46,8 +46,8 @@ Sin esto no puedes mostrar el producto a un estudio ni cobrar por él.
 9. **Gestión documental**  
    Subida de PDFs por expediente (demanda, contestación, resoluciones, anexos), versionado, almacenamiento (S3/MinIO/local), límite por plan, control de acceso por estudio.
 
-10. **Funciones de productividad**  
-    Búsqueda global (expediente, cliente, código, DNI/RUC), exportación a PDF/Excel, importación CSV de expedientes, plantillas de escritos.
+10. **Funciones de productividad** - Implementado
+    Búsqueda global (expediente, cliente, código, DNI/RUC) en el sidebar con `Ctrl/Cmd + K`; exportación a PDF/Excel de expedientes, clientes, plazos y honorarios; importación CSV de expedientes con validación fila por fila; y plantillas de escritos con variables (`{{cliente}}`, `{{expediente}}`, `{{juzgado}}`, etc.) que se generan con los datos del expediente. La generación descarga texto plano (`.txt`) para pegar en el editor; queda pendiente exportar la plantilla directamente a DOCX/PDF con formato.
 
 11. **Portal del cliente (diferenciador)**  
     Acceso de solo lectura del cliente a su expediente, plazos y documentos. No es obligatorio para lanzar, pero es lo que más se vende frente a un Excel.

@@ -122,7 +122,10 @@ const pagination = ref({ pageIndex: 0, pageSize: 10 })
         </template>
 
         <template #right>
-          <ClienteAddModal v-if="puedeGestionar" @saved="refresh()" />
+          <div class="flex items-center gap-2">
+            <ExportMenu recurso="clientes" :query="{ q: busqueda }" />
+            <ClienteAddModal v-if="puedeGestionar" @saved="refresh()" />
+          </div>
         </template>
       </UDashboardNavbar>
     </template>

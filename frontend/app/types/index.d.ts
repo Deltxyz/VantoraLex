@@ -378,3 +378,88 @@ export interface NotificacionSinoeConvertirPayload {
   crear_plazo: boolean
   plazo?: ConversionPlazo
 }
+
+export type RecursoExportable
+  = | 'expedientes'
+    | 'clientes'
+    | 'plazos'
+    | 'honorarios'
+export type FormatoExportacion = 'xlsx' | 'pdf'
+
+export interface BusquedaExpediente {
+  id: number
+  codigo: string
+  cliente: string
+  cliente_documento: string | null
+  materia: string
+  juzgado: string
+  estado: ExpedienteEstado
+}
+
+export interface BusquedaCliente {
+  id: number
+  nombre: string
+  tipo_documento: ClienteTipoDocumento
+  numero_documento: string | null
+  telefono: string
+  email: string
+  expedientes_count: number
+}
+
+export interface BusquedaResultados {
+  termino: string
+  expedientes: BusquedaExpediente[]
+  clientes: BusquedaCliente[]
+}
+
+export interface ImportacionError {
+  fila: number
+  mensaje: string
+}
+
+export interface ImportacionResultado {
+  total: number
+  creados: number
+  omitidos: number
+  errores: ImportacionError[]
+}
+
+export type PlantillaTipo
+  = | 'demanda'
+    | 'contestacion'
+    | 'escrito'
+    | 'resolucion'
+    | 'carta'
+    | 'otro'
+
+export interface PlantillaEscrito {
+  id: number
+  estudio_id: number
+  nombre: string
+  tipo: PlantillaTipo
+  contenido: string
+  is_active: boolean
+  created_by: number | null
+  created_by_nombre: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface PlantillaPayload {
+  nombre: string
+  tipo: PlantillaTipo
+  contenido: string
+  is_active: boolean
+}
+
+export interface PlantillaVariable {
+  clave: string
+  descripcion: string
+}
+
+export interface PlantillaGenerada {
+  plantilla_id: number
+  nombre: string
+  expediente_id: number | null
+  contenido: string
+}
