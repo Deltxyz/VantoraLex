@@ -192,3 +192,189 @@ export interface Auditoria {
   detalle: string
   created_at: string
 }
+
+export type HonorarioEstado = 'pendiente' | 'parcial' | 'pagado' | 'vencido'
+export type ComprobanteTipo
+  = | 'ninguno'
+    | 'boleta'
+    | 'factura'
+    | 'recibo_honorarios'
+    | 'otro'
+export type PagoMetodo
+  = | 'efectivo'
+    | 'transferencia'
+    | 'yape'
+    | 'plin'
+    | 'tarjeta'
+    | 'cheque'
+    | 'otro'
+
+export interface Honorario {
+  id: number
+  estudio_id: number
+  cliente_id: number
+  cliente: string
+  expediente_id: number | null
+  expediente_codigo: string | null
+  concepto: string
+  monto_total: number
+  monto_pagado: number
+  saldo: number
+  fecha_emision: string
+  fecha_vencimiento: string
+  dias_restantes: number
+  dias_vencido: number
+  estado: HonorarioEstado
+  pagos_count: number
+  comprobante_tipo: ComprobanteTipo
+  comprobante_numero: string | null
+  notas: string
+  created_at: string
+  updated_at: string
+}
+
+export interface HonorarioPayload {
+  cliente_id: number
+  expediente_id?: number | null
+  concepto: string
+  monto_total: number
+  fecha_emision: string
+  fecha_vencimiento: string
+  comprobante_tipo: ComprobanteTipo
+  comprobante_numero?: string | null
+  notas: string
+}
+
+export interface Pago {
+  id: number
+  estudio_id: number
+  honorario_id: number
+  fecha: string
+  monto: number
+  metodo: PagoMetodo
+  referencia: string
+  comprobante_tipo: ComprobanteTipo
+  comprobante_numero: string | null
+  notas: string
+  registrado_por: number | null
+  registrado_por_nombre: string | null
+  created_at: string
+}
+
+export interface PagoPayload {
+  fecha: string
+  monto: number
+  metodo: PagoMetodo
+  referencia?: string
+  comprobante_tipo: ComprobanteTipo
+  comprobante_numero?: string | null
+  notas?: string
+}
+
+export interface HonorarioResumen {
+  total_facturado: number
+  total_cobrado: number
+  total_por_cobrar: number
+  total_vencido: number
+  cuentas_pendientes: number
+  cuentas_vencidas: number
+  cuentas_pagadas: number
+}
+
+export interface IngresoPeriodo {
+  periodo: string
+  monto: number
+  pagos: number
+}
+
+export interface IngresoMetodo {
+  metodo: PagoMetodo
+  monto: number
+  pagos: number
+}
+
+export interface ReporteIngresos {
+  desde: string | null
+  hasta: string | null
+  agrupacion: 'dia' | 'mes'
+  total_cobrado: number
+  total_pagos: number
+  por_periodo: IngresoPeriodo[]
+  por_metodo: IngresoMetodo[]
+  total_facturado: number
+  total_por_cobrar: number
+  total_vencido: number
+  cuentas_pendientes: number
+  cuentas_vencidas: number
+}
+
+export type NotificacionSinoeTipo
+  = | 'cedula'
+    | 'resolucion'
+    | 'auto'
+    | 'sentencia'
+    | 'decreto'
+    | 'otro'
+export type NotificacionSinoeEstado = 'pendiente' | 'procesada' | 'archivada'
+
+export interface NotificacionSinoe {
+  id: number
+  estudio_id: number
+  expediente_id: number
+  expediente_codigo: string
+  expediente_cliente: string
+  titulo: string
+  tipo: NotificacionSinoeTipo
+  fecha_notificacion: string
+  texto: string
+  archivo_nombre: string | null
+  archivo_tamano: number | null
+  archivo_mime: string | null
+  tiene_archivo: boolean
+  actuacion_id: number | null
+  plazo_id: number | null
+  archivada: boolean
+  estado: NotificacionSinoeEstado
+  registrado_por: number | null
+  registrado_por_nombre: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface NotificacionSinoePayload {
+  expediente_id: number
+  titulo: string
+  tipo: NotificacionSinoeTipo
+  fecha_notificacion: string
+  texto: string
+  archivada?: boolean
+}
+
+export interface NotificacionSinoeResumen {
+  total: number
+  pendientes: number
+  procesadas: number
+  archivadas: number
+  con_archivo: number
+}
+
+export interface ConversionActuacion {
+  fecha?: string
+  tipo: ActuacionTipo
+  descripcion?: string
+  responsable_id?: number | null
+}
+
+export interface ConversionPlazo {
+  descripcion?: string
+  tipo: PlazoTipo
+  fecha_vencimiento: string
+  responsable_id?: number | null
+}
+
+export interface NotificacionSinoeConvertirPayload {
+  crear_actuacion: boolean
+  actuacion?: ConversionActuacion
+  crear_plazo: boolean
+  plazo?: ConversionPlazo
+}

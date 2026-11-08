@@ -34,6 +34,18 @@ export const NAV_ITEMS: NavItem[][] = [
       roles: ['administrador', 'abogado', 'asistente']
     },
     {
+      label: 'Honorarios',
+      icon: 'i-lucide-wallet',
+      to: '/honorarios',
+      roles: ['administrador', 'abogado', 'asistente']
+    },
+    {
+      label: 'Buzón SINOE',
+      icon: 'i-lucide-inbox',
+      to: '/buzon',
+      roles: ['administrador', 'abogado', 'asistente']
+    },
+    {
       label: 'Calendario',
       icon: 'i-lucide-calendar-days',
       to: '/calendario',

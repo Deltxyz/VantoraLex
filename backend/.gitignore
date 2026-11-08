@@ -12,6 +12,9 @@ wheels/
 # databases
 *.db
 
+# Archivos subidos por los estudios (PDFs del buzón, etc.)
+uploads/
+
 # Variables de entorno
 .env
 .env.*

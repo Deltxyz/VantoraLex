@@ -32,6 +32,15 @@ export const useApi = () => {
         body: body as Record<string, unknown>
       }),
 
+    // Para formularios con archivos: no se debe serializar el FormData a JSON.
+    postForm: <T>(path: string, body: FormData, options: Record<string, unknown> = {}) =>
+      $fetch<T>(`${base}${path}`, {
+        ...defaults,
+        ...options,
+        method: 'POST',
+        body
+      }),
+
     put: <T, B extends object>(path: string, body: B, options: Record<string, unknown> = {}) =>
       $fetch<T>(`${base}${path}`, {
         ...defaults,

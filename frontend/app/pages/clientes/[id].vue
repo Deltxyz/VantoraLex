@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Cliente, Expediente } from '~/types'
+import type { Cliente, Expediente, Honorario } from '~/types'
 
 definePageMeta({
   roles: ['administrador', 'abogado', 'asistente']
@@ -28,8 +28,22 @@ const {
   `/expedientes/?cliente_id=${clienteId}`
 )
 
+const {
+  data: honorarios,
+  status: honorariosStatus,
+  refresh: refreshHonorarios
+} = await useApiFetch<Honorario[]>(
+  `/honorarios/?cliente_id=${clienteId}`
+)
+
+const honorarioOpen = ref(false)
+
 const activos = computed(() =>
   (expedientes.value ?? []).filter(e => e.estado === 'activo')
+)
+
+const saldoHonorarios = computed(() =>
+  (honorarios.value ?? []).reduce((total, h) => total + h.saldo, 0)
 )
 
 function iniciales(nombre: string): string {
@@ -65,6 +79,13 @@ function iniciales(nombre: string): string {
             <ExpedienteAddModal
               :cliente-id="cliente.id"
               @created="refreshExpedientes"
+            />
+            <UButton
+              label="Honorario"
+              icon="i-lucide-wallet"
+              color="primary"
+              variant="subtle"
+              @click="honorarioOpen = true"
             />
           </div>
         </template>
@@ -211,6 +232,87 @@ function iniciales(nombre: string): string {
             </div>
           </UCard>
         </section>
+
+        <section class="flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-semibold">
+                Honorarios del cliente
+              </h2>
+              <p class="text-xs text-muted">
+                Saldo pendiente: {{ formatMoneda(saldoHonorarios) }}
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <UBadge color="neutral" variant="subtle">
+                {{ honorarios?.length ?? 0 }} cuenta(s)
+              </UBadge>
+              <UButton
+                v-if="puedeGestionar"
+                label="Nuevo honorario"
+                icon="i-lucide-plus"
+                color="primary"
+                variant="subtle"
+                size="sm"
+                @click="honorarioOpen = true"
+              />
+            </div>
+          </div>
+
+          <UCard>
+            <p
+              v-if="honorariosStatus === 'pending'"
+              class="text-sm text-muted"
+            >
+              Cargando honorarios…
+            </p>
+            <p
+              v-else-if="!honorarios || honorarios.length === 0"
+              class="text-sm text-muted"
+            >
+              Este cliente aún no tiene honorarios registrados.
+            </p>
+            <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <NuxtLink
+                v-for="honorario in honorarios"
+                :key="honorario.id"
+                :to="`/honorarios/${honorario.id}`"
+                class="rounded-lg border border-default p-3 transition hover:bg-elevated/50"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <p class="font-medium">
+                    {{ honorario.concepto }}
+                  </p>
+                  <UBadge
+                    :color="honorarioColor(honorario.estado)"
+                    variant="subtle"
+                  >
+                    {{ honorarioLabel(honorario.estado) }}
+                  </UBadge>
+                </div>
+                <p class="mt-1 text-sm text-muted">
+                  {{ honorario.expediente_codigo ?? 'Cuenta directa' }}
+                  · vence {{ formatFecha(honorario.fecha_vencimiento) }}
+                </p>
+                <p class="mt-1 text-sm">
+                  Saldo:
+                  <strong
+                    :class="honorario.saldo > 0 ? 'text-warning' : 'text-success'"
+                  >
+                    {{ formatMoneda(honorario.saldo) }}
+                  </strong>
+                </p>
+              </NuxtLink>
+            </div>
+          </UCard>
+        </section>
+
+        <HonorarioFormModal
+          v-if="cliente && puedeGestionar"
+          v-model:open="honorarioOpen"
+          :cliente-id="cliente.id"
+          @saved="refreshHonorarios"
+        />
       </div>
 
       <UAlert

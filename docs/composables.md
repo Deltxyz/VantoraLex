@@ -8,6 +8,7 @@ Para llamadas HTTP a la API desde métodos, acciones de Pinia o lógica de clien
 * Métodos disponibles:
   * `api.get<T>(path)`
   * `api.post<T>(path, body)`
+  * `api.postForm<T>(path, formData)`
   * `api.put<T>(path, body)`
   * `api.patch<T>(path, body)`
   * `api.del<T>(path)`

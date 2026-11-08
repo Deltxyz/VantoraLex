@@ -1,6 +1,12 @@
 import type {
   ActuacionTipo,
   AuditoriaAccion,
+  ComprobanteTipo,
+  Honorario,
+  HonorarioEstado,
+  NotificacionSinoeEstado,
+  NotificacionSinoeTipo,
+  PagoMetodo,
   PlazoPrioridad,
   PlazoTipo
 } from '~/types'
@@ -45,6 +51,159 @@ export function formatFechaHora(fecha: string): string {
     hour: '2-digit',
     minute: '2-digit'
   })
+}
+
+/** Formatea un monto en soles peruanos. */
+export function formatMoneda(
+  monto: number | string | null | undefined
+): string {
+  if (monto === null || monto === undefined || monto === '') return '—'
+  const valor = Number(monto)
+  if (!Number.isFinite(valor)) return '—'
+  return new Intl.NumberFormat('es-PE', {
+    style: 'currency',
+    currency: 'PEN',
+    minimumFractionDigits: 2
+  }).format(valor)
+}
+
+export function honorarioColor(
+  estado: HonorarioEstado
+): 'error' | 'warning' | 'info' | 'success' {
+  switch (estado) {
+    case 'vencido':
+      return 'error'
+    case 'parcial':
+      return 'info'
+    case 'pagado':
+      return 'success'
+    default:
+      return 'warning'
+  }
+}
+
+export function honorarioLabel(estado: HonorarioEstado): string {
+  switch (estado) {
+    case 'vencido':
+      return 'Vencido'
+    case 'parcial':
+      return 'Parcial'
+    case 'pagado':
+      return 'Pagado'
+    default:
+      return 'Pendiente'
+  }
+}
+
+export function honorarioDiasLabel(
+  honorario: Pick<Honorario, 'estado' | 'dias_restantes' | 'dias_vencido'>
+): string {
+  if (honorario.estado === 'pagado') return 'Pagado'
+  if (honorario.dias_vencido > 0) {
+    return `Vencido hace ${honorario.dias_vencido} d.`
+  }
+  if (honorario.dias_restantes === 0) return 'Vence hoy'
+  return `Faltan ${honorario.dias_restantes} d.`
+}
+
+export function comprobanteLabel(tipo: ComprobanteTipo): string {
+  switch (tipo) {
+    case 'boleta':
+      return 'Boleta'
+    case 'factura':
+      return 'Factura'
+    case 'recibo_honorarios':
+      return 'Recibo por honorarios'
+    case 'otro':
+      return 'Otro'
+    default:
+      return 'Sin comprobante'
+  }
+}
+
+export function metodoLabel(metodo: PagoMetodo): string {
+  switch (metodo) {
+    case 'transferencia':
+      return 'Transferencia'
+    case 'yape':
+      return 'Yape'
+    case 'plin':
+      return 'Plin'
+    case 'tarjeta':
+      return 'Tarjeta'
+    case 'cheque':
+      return 'Cheque'
+    case 'otro':
+      return 'Otro'
+    default:
+      return 'Efectivo'
+  }
+}
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (!bytes || bytes <= 0) return '—'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+export function notificacionTipoLabel(tipo: NotificacionSinoeTipo): string {
+  switch (tipo) {
+    case 'resolucion':
+      return 'Resolución'
+    case 'auto':
+      return 'Auto'
+    case 'sentencia':
+      return 'Sentencia'
+    case 'decreto':
+      return 'Decreto'
+    case 'otro':
+      return 'Otro'
+    default:
+      return 'Cédula de notificación'
+  }
+}
+
+export function notificacionTipoColor(
+  tipo: NotificacionSinoeTipo
+): 'error' | 'warning' | 'info' | 'neutral' | 'success' | 'primary' {
+  switch (tipo) {
+    case 'sentencia':
+      return 'error'
+    case 'resolucion':
+    case 'auto':
+      return 'info'
+    case 'decreto':
+      return 'warning'
+    default:
+      return 'neutral'
+  }
+}
+
+export function notificacionEstadoLabel(
+  estado: NotificacionSinoeEstado
+): string {
+  switch (estado) {
+    case 'procesada':
+      return 'Procesada'
+    case 'archivada':
+      return 'Archivada'
+    default:
+      return 'Pendiente'
+  }
+}
+
+export function notificacionEstadoColor(
+  estado: NotificacionSinoeEstado
+): 'error' | 'warning' | 'info' | 'neutral' | 'success' {
+  switch (estado) {
+    case 'procesada':
+      return 'success'
+    case 'archivada':
+      return 'neutral'
+    default:
+      return 'warning'
+  }
 }
 
 export function plazoColor(
@@ -203,6 +362,12 @@ export function entidadLabel(entidad: string): string {
       return 'Plazo'
     case 'actuacion':
       return 'Actuación'
+    case 'honorario':
+      return 'Honorario'
+    case 'pago':
+      return 'Pago'
+    case 'notificacion_sinoe':
+      return 'Buzón SINOE'
     case 'notificacion':
       return 'Recordatorio'
     case 'sesion':

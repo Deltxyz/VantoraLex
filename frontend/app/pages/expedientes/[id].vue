@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import type { Actuacion, Expediente, Plazo } from '~/types'
+import type {
+  Actuacion,
+  Expediente,
+  Honorario,
+  NotificacionSinoe,
+  Plazo
+} from '~/types'
 
 definePageMeta({
   roles: ['administrador', 'abogado', 'asistente']
@@ -35,8 +41,31 @@ const {
   `/plazos/?expediente_id=${expedienteId}`
 )
 
+const {
+  data: honorarios,
+  status: honorariosStatus,
+  refresh: refreshHonorarios
+} = await useApiFetch<Honorario[]>(
+  `/honorarios/?expediente_id=${expedienteId}`
+)
+
+const {
+  data: notificaciones,
+  status: notificacionesStatus,
+  refresh: refreshNotificaciones
+} = await useApiFetch<NotificacionSinoe[]>(
+  `/notificaciones/?expediente_id=${expedienteId}`
+)
+
+const honorarioOpen = ref(false)
+const notificacionOpen = ref(false)
+
 const puedeGestionar = computed(() =>
   ['administrador', 'abogado'].includes(me.value?.role ?? '')
+)
+
+const saldoHonorarios = computed(() =>
+  (honorarios.value ?? []).reduce((total, h) => total + h.saldo, 0)
 )
 
 const pendientes = computed(() =>
@@ -51,7 +80,9 @@ async function refrescarTodo() {
   await Promise.all([
     refreshExpediente(),
     refreshActuaciones(),
-    refreshPlazos()
+    refreshPlazos(),
+    refreshHonorarios(),
+    refreshNotificaciones()
   ])
 }
 
@@ -123,6 +154,14 @@ async function toggleEstadoExpediente() {
               v-if="expediente"
               :expediente-id="expedienteId"
               @created="refrescarTodo"
+            />
+            <UButton
+              v-if="expediente"
+              label="Honorario"
+              icon="i-lucide-wallet"
+              color="primary"
+              variant="subtle"
+              @click="honorarioOpen = true"
             />
             <UButton
               v-if="expediente"
@@ -325,6 +364,185 @@ async function toggleEstadoExpediente() {
             </UCard>
           </section>
         </div>
+
+        <section class="flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-semibold">
+                Buzón SINOE/CEJ
+              </h2>
+              <p class="text-xs text-muted">
+                Notificaciones registradas para este expediente
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <UBadge color="neutral" variant="subtle">
+                {{ notificaciones?.length ?? 0 }} documento(s)
+              </UBadge>
+              <UButton
+                v-if="puedeGestionar"
+                label="Registrar notificación"
+                icon="i-lucide-inbox"
+                color="primary"
+                variant="subtle"
+                size="sm"
+                @click="notificacionOpen = true"
+              />
+            </div>
+          </div>
+
+          <UCard>
+            <p
+              v-if="notificacionesStatus === 'pending'"
+              class="text-sm text-muted"
+            >
+              Cargando notificaciones…
+            </p>
+            <p
+              v-else-if="!notificaciones || notificaciones.length === 0"
+              class="text-sm text-muted"
+            >
+              Este expediente no tiene notificaciones en el buzón.
+            </p>
+            <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <NuxtLink
+                v-for="notificacion in notificaciones"
+                :key="notificacion.id"
+                :to="`/buzon/${notificacion.id}`"
+                class="rounded-lg border border-default p-3 transition hover:bg-elevated/50"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <p class="font-medium">
+                    {{ notificacion.titulo }}
+                  </p>
+                  <UBadge
+                    :color="notificacionEstadoColor(notificacion.estado)"
+                    variant="subtle"
+                  >
+                    {{ notificacionEstadoLabel(notificacion.estado) }}
+                  </UBadge>
+                </div>
+                <p class="mt-1 text-sm text-muted">
+                  {{ notificacionTipoLabel(notificacion.tipo) }}
+                  · {{ formatFecha(notificacion.fecha_notificacion) }}
+                </p>
+                <div class="mt-2 flex flex-wrap items-center gap-2">
+                  <span
+                    v-if="notificacion.tiene_archivo"
+                    class="inline-flex items-center gap-1 text-xs text-muted"
+                  >
+                    <UIcon name="i-lucide-paperclip" class="size-3" />
+                    PDF
+                  </span>
+                  <UBadge
+                    v-if="notificacion.actuacion_id"
+                    color="success"
+                    variant="subtle"
+                    size="sm"
+                  >
+                    Actuación
+                  </UBadge>
+                  <UBadge
+                    v-if="notificacion.plazo_id"
+                    color="success"
+                    variant="subtle"
+                    size="sm"
+                  >
+                    Plazo
+                  </UBadge>
+                </div>
+              </NuxtLink>
+            </div>
+          </UCard>
+        </section>
+
+        <section class="flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-semibold">
+                Honorarios del expediente
+              </h2>
+              <p class="text-xs text-muted">
+                Saldo pendiente: {{ formatMoneda(saldoHonorarios) }}
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <UBadge color="neutral" variant="subtle">
+                {{ honorarios?.length ?? 0 }} cuenta(s)
+              </UBadge>
+              <UButton
+                v-if="puedeGestionar"
+                label="Nuevo honorario"
+                icon="i-lucide-plus"
+                color="primary"
+                variant="subtle"
+                size="sm"
+                @click="honorarioOpen = true"
+              />
+            </div>
+          </div>
+
+          <UCard>
+            <p
+              v-if="honorariosStatus === 'pending'"
+              class="text-sm text-muted"
+            >
+              Cargando honorarios…
+            </p>
+            <p
+              v-else-if="!honorarios || honorarios.length === 0"
+              class="text-sm text-muted"
+            >
+              Este expediente aún no tiene honorarios registrados.
+            </p>
+            <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <NuxtLink
+                v-for="honorario in honorarios"
+                :key="honorario.id"
+                :to="`/honorarios/${honorario.id}`"
+                class="rounded-lg border border-default p-3 transition hover:bg-elevated/50"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <p class="font-medium">
+                    {{ honorario.concepto }}
+                  </p>
+                  <UBadge
+                    :color="honorarioColor(honorario.estado)"
+                    variant="subtle"
+                  >
+                    {{ honorarioLabel(honorario.estado) }}
+                  </UBadge>
+                </div>
+                <p class="mt-1 text-sm text-muted">
+                  Vence {{ formatFecha(honorario.fecha_vencimiento) }}
+                  · {{ honorarioDiasLabel(honorario) }}
+                </p>
+                <p class="mt-1 text-sm">
+                  Saldo:
+                  <strong
+                    :class="honorario.saldo > 0 ? 'text-warning' : 'text-success'"
+                  >
+                    {{ formatMoneda(honorario.saldo) }}
+                  </strong>
+                </p>
+              </NuxtLink>
+            </div>
+          </UCard>
+        </section>
+
+        <HonorarioFormModal
+          v-if="expediente && puedeGestionar"
+          v-model:open="honorarioOpen"
+          :expediente-id="expedienteId"
+          @saved="refrescarTodo"
+        />
+
+        <BuzonFormModal
+          v-if="expediente && puedeGestionar"
+          v-model:open="notificacionOpen"
+          :expediente-id="expedienteId"
+          @saved="refrescarTodo"
+        />
       </div>
 
       <UAlert

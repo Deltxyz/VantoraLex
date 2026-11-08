@@ -37,11 +37,11 @@ Sin esto no puedes mostrar el producto a un estudio ni cobrar por él.
 
 ## P1 — Núcleo legal que aún no existe
 
-7. **Honorarios y pagos**  
-   Cuentas por cobrar por expediente/cliente, pagos parciales, estados (pendiente/parcial/pagado/vencido), comprobantes, reporte de ingresos. Si vas a facturar formalmente: integración con SUNAT (factura electrónica).
+7. **Honorarios y pagos** - Implementado (sin SUNAT)
+   Cuentas por cobrar por expediente/cliente, pagos parciales, estados (pendiente/parcial/pagado/vencido), comprobantes y reporte de ingresos. Implementado con `honorario` + `pago`, estado calculado y reporte por periodo/método. Si vas a facturar formalmente falta la integración con SUNAT (factura electrónica).
 
-8. **Buzón de notificaciones SINOE/CEJ**  
-   Registro manual (el Poder Judicial no expone API): subir PDF o pegar texto, asociarlo a expediente, y **convertirlo en actuación y/o plazo** con un clic. Hoy ese flujo es completamente manual y sin trazabilidad del documento.
+8. **Buzón de notificaciones SINOE/CEJ** - Implementado
+   Registro manual (el Poder Judicial no expone API): subir PDF o pegar texto, asociarlo a expediente, y **convertirlo en actuación y/o plazo** con un clic. Implementado con `notificacion_sinoe`, almacenamiento local de PDFs, conversión transaccional y vínculos de trazabilidad. Falta OCR/extracción automática del texto del PDF y almacenamiento S3/MinIO (ver gestión documental).
 
 9. **Gestión documental**  
    Subida de PDFs por expediente (demanda, contestación, resoluciones, anexos), versionado, almacenamiento (S3/MinIO/local), límite por plan, control de acceso por estudio.

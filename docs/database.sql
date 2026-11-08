@@ -183,6 +183,116 @@ CREATE INDEX idx_notificacion_user
 CREATE INDEX idx_notificacion_estudio
     ON notificacion (estudio_id, created_at DESC);
 
+-- Cuenta por cobrar del estudio. Puede colgar de un expediente o ser una
+-- cuenta directa del cliente. El estado (pendiente/parcial/pagado/vencido)
+-- se calcula con los pagos y la fecha de vencimiento, no se almacena.
+CREATE TABLE honorario (
+    id SERIAL PRIMARY KEY,
+    estudio_id INT NOT NULL REFERENCES estudio(id) ON DELETE CASCADE,
+    cliente_id INT NOT NULL,
+    expediente_id INT,
+    concepto VARCHAR(200) NOT NULL,
+    monto_total NUMERIC(12, 2) NOT NULL CHECK (monto_total > 0),
+    fecha_emision DATE NOT NULL DEFAULT CURRENT_DATE,
+    fecha_vencimiento DATE NOT NULL,
+    comprobante_tipo VARCHAR(20) NOT NULL DEFAULT 'ninguno'
+        CHECK (
+            comprobante_tipo IN (
+                'ninguno', 'boleta', 'factura', 'recibo_honorarios', 'otro'
+            )
+        ),
+    comprobante_numero VARCHAR(50),
+    notas VARCHAR(500) NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT fk_honorario_cliente_estudio
+        FOREIGN KEY (cliente_id, estudio_id)
+        REFERENCES cliente(id, estudio_id),
+    CONSTRAINT fk_honorario_expediente_estudio
+        FOREIGN KEY (expediente_id, estudio_id)
+        REFERENCES expediente(id, estudio_id),
+    UNIQUE (id, estudio_id)
+);
+
+CREATE INDEX idx_honorario_estudio_vencimiento
+    ON honorario (estudio_id, fecha_vencimiento);
+CREATE INDEX idx_honorario_cliente ON honorario (cliente_id);
+CREATE INDEX idx_honorario_expediente ON honorario (expediente_id);
+
+-- Pagos parciales o totales de un honorario. La FK compuesta evita mezclar
+-- pagos con honorarios de otro estudio.
+CREATE TABLE pago (
+    id SERIAL PRIMARY KEY,
+    estudio_id INT NOT NULL REFERENCES estudio(id) ON DELETE CASCADE,
+    honorario_id INT NOT NULL,
+    fecha DATE NOT NULL DEFAULT CURRENT_DATE,
+    monto NUMERIC(12, 2) NOT NULL CHECK (monto > 0),
+    metodo VARCHAR(20) NOT NULL DEFAULT 'efectivo'
+        CHECK (
+            metodo IN (
+                'efectivo', 'transferencia', 'yape', 'plin', 'tarjeta',
+                'cheque', 'otro'
+            )
+        ),
+    referencia VARCHAR(100) NOT NULL DEFAULT '',
+    comprobante_tipo VARCHAR(20) NOT NULL DEFAULT 'ninguno'
+        CHECK (
+            comprobante_tipo IN (
+                'ninguno', 'boleta', 'factura', 'recibo_honorarios', 'otro'
+            )
+        ),
+    comprobante_numero VARCHAR(50),
+    notas VARCHAR(500) NOT NULL DEFAULT '',
+    registrado_por INT REFERENCES "user"(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT fk_pago_honorario_estudio
+        FOREIGN KEY (honorario_id, estudio_id)
+        REFERENCES honorario(id, estudio_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_pago_estudio_fecha ON pago (estudio_id, fecha DESC);
+CREATE INDEX idx_pago_honorario ON pago (honorario_id, fecha DESC);
+
+-- Buzón manual de notificaciones SINOE/CEJ. El Poder Judicial no expone API,
+-- así que el estudio sube el PDF o pega el texto y desde aquí lo convierte en
+-- actuación y/o plazo. `actuacion_id` y `plazo_id` dejan la trazabilidad del
+-- documento con los registros que generó. El estado se calcula en la API.
+CREATE TABLE notificacion_sinoe (
+    id BIGSERIAL PRIMARY KEY,
+    estudio_id INT NOT NULL REFERENCES estudio(id) ON DELETE CASCADE,
+    expediente_id INT NOT NULL,
+    titulo VARCHAR(200) NOT NULL,
+    tipo VARCHAR(30) NOT NULL DEFAULT 'cedula'
+        CHECK (
+            tipo IN (
+                'cedula', 'resolucion', 'auto', 'sentencia', 'decreto', 'otro'
+            )
+        ),
+    fecha_notificacion DATE NOT NULL DEFAULT CURRENT_DATE,
+    texto TEXT NOT NULL DEFAULT '',
+    archivo_nombre VARCHAR(255),
+    archivo_ruta VARCHAR(500),
+    archivo_tamano INT,
+    archivo_mime VARCHAR(100),
+    actuacion_id INT REFERENCES actuacion(id) ON DELETE SET NULL,
+    plazo_id INT REFERENCES plazo(id) ON DELETE SET NULL,
+    archivada BOOLEAN NOT NULL DEFAULT FALSE,
+    registrado_por INT REFERENCES "user"(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT fk_notificacion_sinoe_expediente_estudio
+        FOREIGN KEY (expediente_id, estudio_id)
+        REFERENCES expediente(id, estudio_id) ON DELETE CASCADE,
+    CONSTRAINT chk_notificacion_sinoe_contenido
+        CHECK (archivo_ruta IS NOT NULL OR BTRIM(texto) <> ''),
+    UNIQUE (id, estudio_id)
+);
+
+CREATE INDEX idx_notificacion_sinoe_estudio_fecha
+    ON notificacion_sinoe (estudio_id, fecha_notificacion DESC);
+CREATE INDEX idx_notificacion_sinoe_expediente
+    ON notificacion_sinoe (expediente_id, fecha_notificacion DESC);
+
 -- Estudio de desarrollo con su administrador (usuario: admin / contraseña: admin).
 DO $$
 DECLARE

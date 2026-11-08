@@ -51,6 +51,12 @@ psql "$POSTGRES_URL" -f ../docs/migrations/005_clientes.sql
 
 # Base existente sin recordatorios in-app:
 psql "$POSTGRES_URL" -f ../docs/migrations/006_recordatorios.sql
+
+# Base existente sin honorarios ni pagos:
+psql "$POSTGRES_URL" -f ../docs/migrations/007_honorarios.sql
+
+# Base existente sin buzón SINOE/CEJ:
+psql "$POSTGRES_URL" -f ../docs/migrations/008_buzon_sinoe.sql
 ```
 
 `docs/database.sql` crea:
@@ -64,6 +70,9 @@ psql "$POSTGRES_URL" -f ../docs/migrations/006_recordatorios.sql
 - `actuacion` con fecha, tipo, descripción y responsable; es el historial cronológico del expediente.
 - `auditoria` con el usuario, acción, entidad, detalle y fecha de cada movimiento del estudio.
 - `notificacion` con los resúmenes diarios/semanales por usuario, su estado de lectura y el detalle de plazos en `meta` (JSONB).
+- `honorario` como cuenta por cobrar del cliente o de un expediente, con monto, vencimiento, comprobante y notas.
+- `pago` como abono parcial o total de un honorario, con método, referencia y comprobante.
+- `notificacion_sinoe` como registro manual de una notificación del Poder Judicial, con PDF o texto, expediente asociado y vínculos a la actuación/plazo que generó.
 - Un estudio de desarrollo con un administrador: usuario `admin`, contraseña `admin`.
 
 > Cambia esa contraseña fuera de desarrollo. El `username` es único global porque el login solo pide usuario.
@@ -101,6 +110,7 @@ uv run uvicorn main:app --reload --port 8000
 | `AUTH_COOKIE_SAMESITE` | No | `lax` | `lax`, `strict` o `none` |
 | `CORS_ORIGINS` | No | `http://localhost:5173,http://localhost:3000` | Orígenes permitidos, separados por coma |
 | `CRON_SECRET` | No | — | Token de `X-Cron-Token` para `/recordatorios/ejecutar`; sin él responde `503` |
+| `UPLOADS_DIR` | No | `uploads` | Directorio local de los PDFs del buzón (relativo al CWD del backend) |
 
 ## Autenticación y multi-tenant
 
@@ -126,7 +136,9 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 - `asistente`: consulta clientes, expedientes, plazos, actuaciones y personal del estudio, pero no modifica nada.
 - `administrador`: además consulta la bitácora de auditoría del estudio.
 - `/usuarios/responsables` devuelve el personal activo del estudio para asignar plazos; está disponible para cualquier usuario autenticado.
-- Las rutas de cuentas, movimientos y honorarios todavía no están implementadas en el backend.
+- `administrador` / `abogado`: registran honorarios y pagos; `asistente` solo consulta la cartera y los reportes.
+- `administrador` / `abogado`: registran y convierten notificaciones del buzón SINOE/CEJ; `asistente` solo consulta.
+- Las rutas de cuentas y movimientos bancarios todavía no están implementadas en el backend.
 
 ## Endpoints
 
@@ -160,6 +172,24 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 | POST | `/api/v1/actuaciones/` | Cookie + admin/abogado | Registra una actuación |
 | PATCH | `/api/v1/actuaciones/{id}` | Cookie + admin/abogado | Edita una actuación |
 | DELETE | `/api/v1/actuaciones/{id}` | Cookie + admin/abogado | Elimina una actuación |
+| GET | `/api/v1/honorarios/` | Cookie | Lista cuentas por cobrar con saldo, estado y comprobante |
+| GET | `/api/v1/honorarios/resumen` | Cookie | Totales de cartera (facturado, cobrado, por cobrar, vencido) |
+| GET | `/api/v1/honorarios/reportes/ingresos` | Cookie | Reporte de ingresos por periodo y método de pago |
+| POST | `/api/v1/honorarios/` | Cookie + admin/abogado | Registra una cuenta por cobrar |
+| GET | `/api/v1/honorarios/{id}` | Cookie | Obtiene una cuenta por cobrar |
+| PATCH | `/api/v1/honorarios/{id}` | Cookie + admin/abogado | Actualiza monto, vencimiento, comprobante o notas |
+| DELETE | `/api/v1/honorarios/{id}` | Cookie + admin/abogado | Elimina una cuenta sin pagos |
+| GET | `/api/v1/honorarios/{id}/pagos` | Cookie | Lista los pagos de una cuenta |
+| POST | `/api/v1/honorarios/{id}/pagos` | Cookie + admin/abogado | Registra un pago parcial o total |
+| DELETE | `/api/v1/honorarios/{id}/pagos/{pago_id}` | Cookie + admin/abogado | Elimina un pago mal registrado |
+| GET | `/api/v1/notificaciones/` | Cookie | Lista el buzón SINOE/CEJ con estado y conversiones |
+| GET | `/api/v1/notificaciones/resumen` | Cookie | Totales de pendientes, procesadas, archivadas y con PDF |
+| POST | `/api/v1/notificaciones/` | Cookie + admin/abogado | Registra una notificación (multipart: PDF y/o texto) |
+| GET | `/api/v1/notificaciones/{id}` | Cookie | Obtiene una notificación del buzón |
+| GET | `/api/v1/notificaciones/{id}/archivo` | Cookie | Ver o descargar el PDF adjunto |
+| PATCH | `/api/v1/notificaciones/{id}` | Cookie + admin/abogado | Edita título, texto, expediente o la archiva |
+| DELETE | `/api/v1/notificaciones/{id}` | Cookie + admin/abogado | Elimina una notificación sin conversiones |
+| POST | `/api/v1/notificaciones/{id}/convertir` | Cookie + admin/abogado | Crea actuación y/o plazo y deja los vínculos |
 | GET | `/api/v1/recordatorios/` | Cookie | Lista los recordatorios del usuario autenticado |
 | GET | `/api/v1/recordatorios/no-leidas` | Cookie | Cuenta los recordatorios no leídos |
 | PATCH | `/api/v1/recordatorios/{id}/leer` | Cookie | Marca un recordatorio como leído |
@@ -201,9 +231,12 @@ routers/clientes.py     # Clientes del estudio (alta rápida y dedupe por nombre
 routers/expedientes.py  # Expedientes del estudio y su próximo vencimiento
 routers/plazos.py       # Plazos fatales, prioridad y cumplimiento
 routers/actuaciones.py  # Historial cronológico por expediente
+routers/honorarios.py   # Cuentas por cobrar, pagos y reporte de ingresos
+routers/notificaciones.py # Buzón SINOE/CEJ y conversión a actuación/plazo
 routers/recordatorios.py # Resúmenes in-app y disparo del cron
 routers/auditoria.py    # Consulta de la bitácora (admin)
 services/auditoria.py   # Registro best-effort de movimientos
+services/archivos.py    # Guarda y elimina PDFs locales (buzón)
 services/clientes.py    # Normalización de nombres y alta/obtención de clientes
 services/recordatorios.py # Cálculo de ventanas y generación de resúmenes
 services/security.py    # bcrypt, JWT, cookie y require_role
@@ -241,6 +274,64 @@ Reglas de negocio:
 - Cada actuación pertenece a un expediente del mismo estudio (FK compuesta).
 - El responsable, si se indica, debe ser un usuario activo del mismo estudio.
 - Se permite registrar actuaciones en expedientes archivados para completar el historial; los plazos nuevos sí se bloquean en expedientes archivados.
+
+## Honorarios y pagos
+
+Cada **honorario** es una cuenta por cobrar de un cliente y, opcionalmente, de
+un expediente. El `estado` no se almacena: se calcula en cada consulta.
+
+- `pagado`: los pagos cubren el `monto_total`.
+- `vencido`: no está pagado por completo y pasó `fecha_vencimiento`.
+- `parcial`: tiene al menos un pago y aún no vence.
+- `pendiente`: no tiene pagos y aún no vence.
+
+Reglas de negocio:
+
+- Si se indica un expediente, el cliente se deriva de él; si también se envía
+  `cliente_id`, ambos deben coincidir.
+- Un pago no puede superar el saldo pendiente y se registra en una transacción
+  con bloqueo del honorario para evitar sobrepagos concurrentes.
+- No se puede reducir el monto total por debajo de lo ya pagado.
+- Un honorario con pagos no se puede eliminar: primero se eliminan los pagos.
+- Los comprobantes son opcionales y se guardan como tipo + número, tanto en el
+  honorario como en cada pago. No se integra SUNAT todavía.
+- `asistente` consulta la cartera y los reportes; solo `administrador` y
+  `abogado` crean, editan, cobran o eliminan.
+
+Filtros de `GET /honorarios/`: `estado`, `cliente_id`, `expediente_id`,
+`desde`/`hasta` (fecha de vencimiento) y `q` (concepto, cliente, expediente o
+comprobante).
+
+`GET /honorarios/reportes/ingresos` acepta `desde`, `hasta` y
+`agrupacion=mes|dia`. Devuelve el cobrado en el periodo, el desglose por periodo
+y por método, y el estado actual de la cartera (facturado, por cobrar y vencido).
+
+## Buzón SINOE/CEJ
+
+El Poder Judicial no expone una API para SINOE/CEJ, así que el flujo es manual
+pero trazable:
+
+- Cada **notificación** se asocia a un expediente y se registra con un PDF
+  (máximo 15 MB, se valida la firma `%PDF-`) o con texto pegado. Al menos uno
+  de los dos es obligatorio.
+- Los PDFs se guardan fuera de la base de datos, en `UPLOADS_DIR`
+  (`uploads/` por defecto) bajo `sinoe/{estudio_id}/`. La descarga pasa por la
+  API y valida el estudio: no se sirve el directorio como estático.
+- El estado no se almacena: es `archivada` si se archivó manualmente,
+  `procesada` si ya generó una actuación o un plazo y `pendiente` en caso
+  contrario. Convertir una notificación la desarchiva.
+- `POST /notificaciones/{id}/convertir` acepta `crear_actuacion` y/o
+  `crear_plazo`. La fecha y la descripción se heredan de la notificación, pero
+  el cliente puede ajustarlas. La conversión se hace en una transacción con
+  bloqueo para evitar duplicados.
+- El plazo exige fecha de vencimiento y no se permite en expedientes
+  archivados. La actuación sí se permite en archivados, igual que el endpoint
+  de actuaciones.
+- Una notificación convertida no se puede borrar ni cambiar de expediente hasta
+  que se eliminen la actuación/plazo vinculados. Así se conserva la
+  trazabilidad del documento.
+- Filtros de `GET /notificaciones/`: `estado`, `expediente_id`,
+  `desde`/`hasta` (fecha de notificación), `q` y `limit`.
 
 ## Recordatorios
 
@@ -286,10 +377,12 @@ El parámetro opcional `fecha=YYYY-MM-DD` permite generar un periodo concreto.
 ## Auditoría
 
 Cada acción de escritura sobre usuarios, roles, clientes, expedientes, plazos,
-actuaciones y la generación manual de recordatorios registra una fila en
-`auditoria` con el `estudio_id` del actor, su `username` (snapshot), la acción,
-la entidad afectada y un detalle legible. También se auditan los inicios de
-sesión y los intentos fallidos de usuarios existentes.
+actuaciones, honorarios, pagos, notificaciones del buzón y la generación manual
+de recordatorios registra una fila en `auditoria` con el `estudio_id` del actor,
+su `username` (snapshot), la acción, la entidad afectada y un detalle legible.
+La conversión de una notificación audita también la actuación y el plazo
+creados. También se auditan los inicios de sesión y los intentos fallidos de
+usuarios existentes.
 
 - `GET /api/v1/auditoria/` es **solo para administradores** y filtra por
   `accion`, `entidad`, `user_id`, `desde`, `hasta` y `q`.

@@ -2,6 +2,8 @@
 import type {
   Actuacion,
   Expediente,
+  HonorarioResumen,
+  NotificacionSinoeResumen,
   Plazo,
   PlazoPrioridad
 } from '~/types'
@@ -23,14 +25,18 @@ const [
   plazosRes,
   expedientesRes,
   actuacionesRes,
-  audienciasRes
+  audienciasRes,
+  honorariosRes,
+  buzonRes
 ] = await Promise.all([
   useApiFetch<Plazo[]>('/plazos/'),
   useApiFetch<Expediente[]>('/expedientes/'),
   useApiFetch<Actuacion[]>('/actuaciones/?limit=6'),
   useApiFetch<Actuacion[]>(
     `/actuaciones/?tipo=audiencia&desde=${hoyISO}&hasta=${hoyISO}`
-  )
+  ),
+  useApiFetch<HonorarioResumen>('/honorarios/resumen'),
+  useApiFetch<NotificacionSinoeResumen>('/notificaciones/resumen')
 ])
 
 const {
@@ -57,13 +63,27 @@ const {
   refresh: refreshAudiencias
 } = audienciasRes
 
+const {
+  data: resumenHonorarios,
+  status: honorariosStatus,
+  refresh: refreshHonorarios
+} = honorariosRes
+
+const {
+  data: resumenBuzon,
+  status: buzonStatus,
+  refresh: refreshBuzon
+} = buzonRes
+
 const puedeGestionar = computed(() =>
   ['administrador', 'abogado'].includes(me.value?.role ?? '')
 )
 
 const cargando = computed(() =>
   [plazosStatus.value, expedientesStatus.value, actuacionesStatus.value,
-    audienciasStatus.value].some(estado => estado === 'pending')
+    audienciasStatus.value, honorariosStatus.value, buzonStatus.value].some(
+    estado => estado === 'pending'
+  )
 )
 
 const pendientes = computed(() =>
@@ -153,6 +173,21 @@ const resumen = computed(() => [
     label: 'Plazos cumplidos',
     value: cumplidos.value.length,
     icon: 'i-lucide-circle-check'
+  },
+  {
+    label: 'Por cobrar',
+    value: formatMoneda(resumenHonorarios.value?.total_por_cobrar ?? 0),
+    icon: 'i-lucide-wallet'
+  },
+  {
+    label: 'Cuentas vencidas',
+    value: resumenHonorarios.value?.cuentas_vencidas ?? 0,
+    icon: 'i-lucide-triangle-alert'
+  },
+  {
+    label: 'Buzón pendiente',
+    value: resumenBuzon.value?.pendientes ?? 0,
+    icon: 'i-lucide-inbox'
   }
 ])
 
@@ -177,7 +212,9 @@ async function refrescarTodo() {
     refreshPlazos(),
     refreshExpedientes(),
     refreshActuaciones(),
-    refreshAudiencias()
+    refreshAudiencias(),
+    refreshHonorarios(),
+    refreshBuzon()
   ])
 }
 </script>
@@ -231,6 +268,24 @@ async function refrescarTodo() {
             ? '1 plazo fatal vencido sin cumplir'
             : `${vencidos.length} plazos fatales vencidos sin cumplir`"
           description="Revisa de inmediato estos expedientes y registra la actuación correspondiente."
+        />
+
+        <UAlert
+          v-if="(resumenHonorarios?.total_vencido ?? 0) > 0"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-wallet"
+          :title="`${formatMoneda(resumenHonorarios?.total_vencido)} en honorarios vencidos`"
+          description="Hay cuentas por cobrar que pasaron su fecha de vencimiento."
+        />
+
+        <UAlert
+          v-if="(resumenBuzon?.pendientes ?? 0) > 0"
+          color="info"
+          variant="subtle"
+          icon="i-lucide-inbox"
+          :title="`${resumenBuzon?.pendientes} notificación(es) SINOE/CEJ sin procesar`"
+          description="Conviértelas en actuación o plazo para no perder el vencimiento."
         />
 
         <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -655,6 +710,24 @@ async function refrescarTodo() {
                   to="/plazos"
                   label="Plazos"
                   icon="i-lucide-alarm-clock"
+                  color="neutral"
+                  variant="subtle"
+                  block
+                  size="sm"
+                />
+                <UButton
+                  to="/honorarios"
+                  label="Honorarios"
+                  icon="i-lucide-wallet"
+                  color="neutral"
+                  variant="subtle"
+                  block
+                  size="sm"
+                />
+                <UButton
+                  to="/buzon"
+                  label="Buzón SINOE"
+                  icon="i-lucide-inbox"
                   color="neutral"
                   variant="subtle"
                   block
