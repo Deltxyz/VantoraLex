@@ -32,6 +32,12 @@ export const NAV_ITEMS: NavItem[][] = [
       icon: 'i-lucide-alarm-clock',
       to: '/plazos',
       roles: ['administrador', 'abogado', 'asistente']
+    },
+    {
+      label: 'Calendario',
+      icon: 'i-lucide-calendar-days',
+      to: '/calendario',
+      roles: ['administrador', 'abogado', 'asistente']
     }
   ],
   [

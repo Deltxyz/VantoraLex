@@ -48,6 +48,9 @@ psql "$POSTGRES_URL" -f ../docs/migrations/004_auditoria.sql
 
 # Base existente con `expediente.cliente` como texto libre → entidad `cliente`:
 psql "$POSTGRES_URL" -f ../docs/migrations/005_clientes.sql
+
+# Base existente sin recordatorios in-app:
+psql "$POSTGRES_URL" -f ../docs/migrations/006_recordatorios.sql
 ```
 
 `docs/database.sql` crea:
@@ -60,6 +63,7 @@ psql "$POSTGRES_URL" -f ../docs/migrations/005_clientes.sql
 - `plazo` fatal con FK compuesta `(expediente_id, estudio_id)`, tipo, fecha de vencimiento, estado y responsable opcional del mismo estudio.
 - `actuacion` con fecha, tipo, descripción y responsable; es el historial cronológico del expediente.
 - `auditoria` con el usuario, acción, entidad, detalle y fecha de cada movimiento del estudio.
+- `notificacion` con los resúmenes diarios/semanales por usuario, su estado de lectura y el detalle de plazos en `meta` (JSONB).
 - Un estudio de desarrollo con un administrador: usuario `admin`, contraseña `admin`.
 
 > Cambia esa contraseña fuera de desarrollo. El `username` es único global porque el login solo pide usuario.
@@ -96,6 +100,7 @@ uv run uvicorn main:app --reload --port 8000
 | `AUTH_COOKIE_SECURE` | No | `False` | `True` solo detrás de HTTPS |
 | `AUTH_COOKIE_SAMESITE` | No | `lax` | `lax`, `strict` o `none` |
 | `CORS_ORIGINS` | No | `http://localhost:5173,http://localhost:3000` | Orígenes permitidos, separados por coma |
+| `CRON_SECRET` | No | — | Token de `X-Cron-Token` para `/recordatorios/ejecutar`; sin él responde `503` |
 
 ## Autenticación y multi-tenant
 
@@ -155,6 +160,12 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 | POST | `/api/v1/actuaciones/` | Cookie + admin/abogado | Registra una actuación |
 | PATCH | `/api/v1/actuaciones/{id}` | Cookie + admin/abogado | Edita una actuación |
 | DELETE | `/api/v1/actuaciones/{id}` | Cookie + admin/abogado | Elimina una actuación |
+| GET | `/api/v1/recordatorios/` | Cookie | Lista los recordatorios del usuario autenticado |
+| GET | `/api/v1/recordatorios/no-leidas` | Cookie | Cuenta los recordatorios no leídos |
+| PATCH | `/api/v1/recordatorios/{id}/leer` | Cookie | Marca un recordatorio como leído |
+| POST | `/api/v1/recordatorios/leer-todas` | Cookie | Marca todos los recordatorios como leídos |
+| POST | `/api/v1/recordatorios/generar` | Cookie + admin | Genera los resúmenes del estudio (prueba manual) |
+| POST | `/api/v1/recordatorios/ejecutar` | `X-Cron-Token` | Genera los resúmenes de todos los estudios (cron) |
 | GET | `/api/v1/auditoria/` | Cookie + admin | Bitácora del estudio con filtros y paginación |
 | GET | `/admin-test` | Cookie + admin | Smoke test de autenticación con rol |
 | GET | `/` | — | Health check básico |
@@ -190,9 +201,11 @@ routers/clientes.py     # Clientes del estudio (alta rápida y dedupe por nombre
 routers/expedientes.py  # Expedientes del estudio y su próximo vencimiento
 routers/plazos.py       # Plazos fatales, prioridad y cumplimiento
 routers/actuaciones.py  # Historial cronológico por expediente
+routers/recordatorios.py # Resúmenes in-app y disparo del cron
 routers/auditoria.py    # Consulta de la bitácora (admin)
 services/auditoria.py   # Registro best-effort de movimientos
 services/clientes.py    # Normalización de nombres y alta/obtención de clientes
+services/recordatorios.py # Cálculo de ventanas y generación de resúmenes
 services/security.py    # bcrypt, JWT, cookie y require_role
 database/database.py    # Pool de asyncpg y dependencia get_db
 ```
@@ -229,13 +242,54 @@ Reglas de negocio:
 - El responsable, si se indica, debe ser un usuario activo del mismo estudio.
 - Se permite registrar actuaciones en expedientes archivados para completar el historial; los plazos nuevos sí se bloquean en expedientes archivados.
 
+## Recordatorios
+
+El resumen de plazos es **in-app**: se guarda en `notificacion` y cada usuario lo
+consulta desde la campanita del panel lateral (`GET /recordatorios/`).
+
+- **Diario**: plazos pendientes vencidos o que vencen en los próximos 7 días.
+- **Semanal**: plazos pendientes vencidos o que vencen en los próximos 30 días.
+
+Los destinatarios son los **responsables** con plazos dentro de la ventana y los
+**administradores activos** del estudio (estos reciben el resumen de todo el
+estudio). La ejecución es idempotente por `(usuario, tipo, fecha_referencia)`:
+si el cron corre dos veces el mismo día o la misma semana, no duplica el
+resumen.
+
+### Cron externo
+
+Configura `CRON_SECRET` en `.env` y programa el endpoint con un cron del
+servidor:
+
+```bash
+# Resumen diario (todos los estudios) a las 07:00
+0 7 * * * curl -fsS -X POST \
+  -H "X-Cron-Token: $CRON_SECRET" \
+  "http://localhost:8000/api/v1/recordatorios/ejecutar?tipo=diario"
+
+# Resumen semanal (lunes) a las 07:00
+0 7 * * 1 curl -fsS -X POST \
+  -H "X-Cron-Token: $CRON_SECRET" \
+  "http://localhost:8000/api/v1/recordatorios/ejecutar?tipo=semanal"
+```
+
+Sin `CRON_SECRET` el endpoint responde `503`; con un token distinto, `401`. Un
+administrador puede forzar la generación de su estudio (útil para probar):
+
+```bash
+curl -X POST "http://localhost:8000/api/v1/recordatorios/generar?tipo=diario" \
+  --cookie "access_token=<jwt>"
+```
+
+El parámetro opcional `fecha=YYYY-MM-DD` permite generar un periodo concreto.
+
 ## Auditoría
 
-Cada acción de escritura sobre usuarios, roles, clientes, expedientes, plazos y
-actuaciones registra una fila en `auditoria` con el `estudio_id` del actor, su
-`username` (snapshot), la acción, la entidad afectada y un detalle legible.
-También se auditan los inicios de sesión y los intentos fallidos de usuarios
-existentes.
+Cada acción de escritura sobre usuarios, roles, clientes, expedientes, plazos,
+actuaciones y la generación manual de recordatorios registra una fila en
+`auditoria` con el `estudio_id` del actor, su `username` (snapshot), la acción,
+la entidad afectada y un detalle legible. También se auditan los inicios de
+sesión y los intentos fallidos de usuarios existentes.
 
 - `GET /api/v1/auditoria/` es **solo para administradores** y filtra por
   `accion`, `entidad`, `user_id`, `desde`, `hasta` y `q`.

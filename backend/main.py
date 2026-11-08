@@ -11,6 +11,7 @@ from routers.auth import router as auth_router
 from routers.clientes import router as clientes_router
 from routers.expedientes import router as expedientes_router
 from routers.plazos import router as plazos_router
+from routers.recordatorios import router as recordatorios_router
 from routers.usuarios import router as usuarios_router
 from services.security import require_role
 
@@ -51,6 +52,7 @@ app.include_router(clientes_router, prefix="/api/v1", tags=["Clientes"])
 app.include_router(expedientes_router, prefix="/api/v1", tags=["Expedientes"])
 app.include_router(plazos_router, prefix="/api/v1", tags=["Plazos fatales"])
 app.include_router(actuaciones_router, prefix="/api/v1", tags=["Actuaciones"])
+app.include_router(recordatorios_router, prefix="/api/v1", tags=["Recordatorios"])
 app.include_router(auditoria_router, prefix="/api/v1", tags=["Auditoría"])
 
 

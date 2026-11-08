@@ -120,6 +120,30 @@ export interface Plazo {
   updated_at: string
 }
 
+export type NotificacionTipo = 'resumen_diario' | 'resumen_semanal'
+
+export interface NotificacionPlazo {
+  id: number
+  descripcion: string
+  fecha_vencimiento: string
+  prioridad: PlazoPrioridad
+  dias_restantes: number
+  expediente_id: number
+  expediente_codigo: string
+  expediente_cliente: string
+}
+
+export interface Notificacion {
+  id: number
+  tipo: NotificacionTipo
+  titulo: string
+  detalle: string
+  fecha_referencia: string
+  leida: boolean
+  plazos: NotificacionPlazo[]
+  created_at: string
+}
+
 export interface Responsable {
   id: number
   nombres: string

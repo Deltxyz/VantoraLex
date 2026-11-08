@@ -60,7 +60,10 @@ const groups = computed(() => [{
       </template>
 
       <template #footer="{ collapsed }">
-        <UserMenu :collapsed="collapsed" />
+        <div class="flex w-full flex-col gap-2">
+          <NotificacionesBell :collapsed="collapsed" />
+          <UserMenu :collapsed="collapsed" />
+        </div>
       </template>
     </UDashboardSidebar>
 

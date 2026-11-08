@@ -157,6 +157,32 @@ CREATE TABLE auditoria (
 CREATE INDEX idx_auditoria_estudio_fecha ON auditoria (estudio_id, created_at DESC);
 CREATE INDEX idx_auditoria_estudio_entidad ON auditoria (estudio_id, entidad);
 
+-- Recordatorios in-app: resúmenes diarios/semanales de plazos por usuario.
+-- El índice único evita duplicar el resumen si el cron corre dos veces.
+CREATE TABLE notificacion (
+    id BIGSERIAL PRIMARY KEY,
+    estudio_id INT NOT NULL REFERENCES estudio(id) ON DELETE CASCADE,
+    user_id INT NOT NULL,
+    tipo VARCHAR(20) NOT NULL
+        CHECK (tipo IN ('resumen_diario', 'resumen_semanal')),
+    titulo VARCHAR(150) NOT NULL,
+    detalle VARCHAR(500) NOT NULL DEFAULT '',
+    fecha_referencia DATE NOT NULL,
+    leida BOOLEAN NOT NULL DEFAULT FALSE,
+    meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT fk_notificacion_user_estudio
+        FOREIGN KEY (user_id, estudio_id)
+        REFERENCES "user"(id, estudio_id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX uq_notificacion_digest
+    ON notificacion (user_id, tipo, fecha_referencia);
+CREATE INDEX idx_notificacion_user
+    ON notificacion (user_id, leida, created_at DESC);
+CREATE INDEX idx_notificacion_estudio
+    ON notificacion (estudio_id, created_at DESC);
+
 -- Estudio de desarrollo con su administrador (usuario: admin / contraseña: admin).
 DO $$
 DECLARE

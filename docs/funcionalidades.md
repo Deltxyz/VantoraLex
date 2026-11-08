@@ -18,15 +18,15 @@ Sin esto no puedes mostrar el producto a un estudio ni cobrar por él.
    Hoy solo el administrador puede cambiar la contraseña de otro. Falta:
    - `GET/PATCH /auth/me` para editar nombres, apellidos y contraseña propia.
 
-4. **Entidad Cliente real**  
+4. **Entidad Cliente real** - Implementado
    `expediente.cliente` es texto libre (`VARCHAR`). Consecuencias: duplicados ("Juan Perez" / "Juan Pérez"), sin RUC/DNI, sin contacto, sin historial por cliente, sin estado de cuenta. Se necesita tabla `cliente` con aislamiento por estudio y relación con expedientes.
 
-5. **Recordatorios de plazos**  
+5. **Recordatorios de plazos** - Implementado (in-app)
    El núcleo del producto es no perder un vencimiento, pero hoy la única alerta es entrar a la app y ver el semáforo. Falta:
-   - Notificación por email y/o WhatsApp con anticipación configurable (7, 3, 1 días y el mismo día).
-   - Resumen diario/semanal al responsable y al administrador.
-   - Vista calendario (mensual/semanal) de vencimientos y audiencias.
-   - Marcar "avisado" para no duplicar envíos.
+   - Notificación por email y/o WhatsApp con anticipación configurable (7, 3, 1 días y el mismo día). *(pendiente)*
+   - Resumen diario/semanal al responsable y al administrador. *(implementado: campanita in-app + cron externo)*
+   - Vista calendario (mensual/semanal) de vencimientos y audiencias. *(implementado: `/calendario`)*
+   - Marcar "avisado" para no duplicar envíos. *(implementado: índice único por usuario, tipo y periodo)*
 
 6. **Endurecimiento de seguridad**  
    - Rate limiting y bloqueo temporal por intentos fallidos (hoy se auditan, pero no se frenan).

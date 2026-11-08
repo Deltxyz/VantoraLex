@@ -37,6 +37,7 @@ const entidadItems = [
   { label: 'Expediente', value: 'expediente' },
   { label: 'Plazo', value: 'plazo' },
   { label: 'Actuación', value: 'actuacion' },
+  { label: 'Recordatorio', value: 'notificacion' },
   { label: 'Sesión', value: 'sesion' }
 ]
 

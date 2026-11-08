@@ -203,6 +203,8 @@ export function entidadLabel(entidad: string): string {
       return 'Plazo'
     case 'actuacion':
       return 'Actuación'
+    case 'notificacion':
+      return 'Recordatorio'
     case 'sesion':
       return 'Sesión'
     default:
