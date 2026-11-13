@@ -1,11 +1,10 @@
-import asyncpg
 from datetime import date, datetime
 from typing import Literal
 
+import asyncpg
+from database.database import get_db
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-
-from database.database import get_db
 from services.security import require_role
 
 router = APIRouter(prefix="/auditoria", tags=["Auditoría"])

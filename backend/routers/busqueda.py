@@ -1,9 +1,7 @@
 import asyncpg
-
+from database.database import get_db
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-
-from database.database import get_db
 from services.security import require_role
 
 router = APIRouter(prefix="/busqueda", tags=["Búsqueda global"])

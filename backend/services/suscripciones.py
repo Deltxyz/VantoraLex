@@ -10,10 +10,9 @@ import calendar
 from datetime import date, timedelta
 
 import asyncpg
+from database.database import get_db
 from decouple import config
 from fastapi import Depends, HTTPException, Request, status
-
-from database.database import get_db
 from services.security import get_current_user
 
 TRIAL_DIAS = int(config("TRIAL_DIAS", default=14))

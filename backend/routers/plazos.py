@@ -1,11 +1,10 @@
-import asyncpg
 from datetime import date, datetime
 from typing import Literal
 
+import asyncpg
+from database.database import get_db
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-
-from database.database import get_db
 from services.auditoria import registrar_auditoria
 from services.security import require_role
 
