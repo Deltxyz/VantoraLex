@@ -1,7 +1,8 @@
 import asyncpg
-from database.database import get_db
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
+
+from database.database import get_db
 from services.auditoria import registrar_auditoria
 from services.security import (
     clear_auth_cookie,

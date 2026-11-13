@@ -5,7 +5,6 @@ from io import StringIO
 from typing import Literal
 
 import asyncpg
-from database.database import get_db
 from fastapi import (
     APIRouter,
     Depends,
@@ -16,6 +15,8 @@ from fastapi import (
     status,
 )
 from pydantic import BaseModel, Field
+
+from database.database import get_db
 from services.auditoria import registrar_auditoria
 from services.clientes import normalizar_nombre, obtener_o_crear_cliente
 from services.security import require_role

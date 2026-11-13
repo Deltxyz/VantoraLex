@@ -2,7 +2,6 @@ from datetime import date, datetime
 from typing import Literal
 
 import asyncpg
-from database.database import get_db
 from fastapi import (
     APIRouter,
     Depends,
@@ -15,6 +14,8 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+
+from database.database import get_db
 from services.archivos import eliminar_pdf, guardar_pdf, ruta_absoluta
 from services.auditoria import registrar_auditoria
 from services.security import require_role

@@ -4,9 +4,10 @@ from datetime import datetime, timedelta, timezone
 import asyncpg
 import bcrypt
 import jwt
-from database.database import get_db
 from decouple import config
 from fastapi import Depends, HTTPException, Request, Response, status
+
+from database.database import get_db
 
 SECRET_KEY = config("SECRET_KEY")
 ALGORITHM = config("ALGORITHM", default="HS256")

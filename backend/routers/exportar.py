@@ -2,8 +2,9 @@ from datetime import date, datetime
 from typing import Literal
 
 import asyncpg
-from database.database import get_db
 from fastapi import APIRouter, Depends, Query, Response
+
+from database.database import get_db
 from routers.honorarios import HONORARIO_SELECT
 from services.exportacion import (
     Columna,

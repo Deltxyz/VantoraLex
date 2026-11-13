@@ -2,10 +2,11 @@
 from contextlib import asynccontextmanager
 
 import uvicorn
-from database.database import close_db, init_db
 from decouple import config
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from database.database import close_db, init_db
 from routers.actuaciones import router as actuaciones_router
 from routers.auditoria import router as auditoria_router
 from routers.auth import router as auth_router
