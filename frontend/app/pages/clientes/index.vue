@@ -52,6 +52,13 @@ function getRowItems(cliente: Cliente): DropdownMenuItem[][] {
   ]
 }
 
+function whatsappUrl(telefono: string | null | undefined): string | null {
+  const digits = (telefono ?? '').replace(/\D/g, '')
+  if (!digits) return null
+  const normalized = digits.length === 9 ? `51${digits}` : digits
+  return `https://wa.me/${normalized}`
+}
+
 const columns: TableColumn<Cliente>[] = [
   {
     accessorKey: 'nombre',
@@ -89,24 +96,39 @@ const columns: TableColumn<Cliente>[] = [
   {
     header: '',
     id: 'actions',
-    cell: ({ row }) => h(
-      'div',
-      { class: 'text-right' },
-      h(
-        UDropdownMenu,
-        {
-          content: { align: 'end' },
-          items: getRowItems(row.original)
-        },
-        () => h(UButton, {
-          'icon': 'i-lucide-ellipsis-vertical',
-          'color': 'neutral',
-          'variant': 'ghost',
-          'class': 'ml-auto',
-          'aria-label': 'Acciones'
-        })
+    cell: ({ row }) => {
+      const url = whatsappUrl(row.original.telefono)
+      return h(
+        'div',
+        { class: 'flex items-center justify-end gap-1' },
+        [
+          h(UButton, {
+            'icon': 'i-simple-icons-whatsapp',
+            'color': 'success',
+            'variant': 'ghost',
+            'size': 'sm',
+            'aria-label': 'Enviar mensaje por WhatsApp',
+            'disabled': !url,
+            'onClick': () => {
+              if (url) window.open(url, '_blank', 'noopener,noreferrer')
+            }
+          }),
+          h(
+            UDropdownMenu,
+            {
+              content: { align: 'end' },
+              items: getRowItems(row.original)
+            },
+            () => h(UButton, {
+              'icon': 'i-lucide-ellipsis-vertical',
+              'color': 'neutral',
+              'variant': 'ghost',
+              'aria-label': 'Acciones'
+            })
+          )
+        ]
       )
-    )
+    }
   }
 ]
 

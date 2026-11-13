@@ -33,7 +33,7 @@ export default defineNuxtConfig({
     preset: 'bun',
     devProxy: {
       '/api': {
-        target: 'http://localhost:8000/api',
+        target: 'http://192.168.1.5:8000/api',
         changeOrigin: true
       }
     }
