@@ -319,11 +319,108 @@ CREATE INDEX idx_notificacion_sinoe_estudio_fecha
 CREATE INDEX idx_notificacion_sinoe_expediente
     ON notificacion_sinoe (expediente_id, fecha_notificacion DESC);
 
+-- Catálogo de planes de la plataforma. No pertenece a ningún estudio.
+-- `NULL` en un límite significa ilimitado.
+CREATE TABLE plan (
+    id SERIAL PRIMARY KEY,
+    codigo VARCHAR(30) NOT NULL UNIQUE,
+    nombre VARCHAR(80) NOT NULL,
+    descripcion VARCHAR(300) NOT NULL DEFAULT '',
+    precio_mensual NUMERIC(10, 2) NOT NULL DEFAULT 0
+        CHECK (precio_mensual >= 0),
+    limite_usuarios INT
+        CHECK (limite_usuarios IS NULL OR limite_usuarios > 0),
+    limite_expedientes INT
+        CHECK (limite_expedientes IS NULL OR limite_expedientes > 0),
+    limite_almacenamiento_mb INT
+        CHECK (limite_almacenamiento_mb IS NULL OR limite_almacenamiento_mb > 0),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    orden INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Suscripción vigente de cada estudio. El estado efectivo (trial vencido o
+-- periodo pagado vencido) se calcula en la API comparándolo con la fecha.
+CREATE TABLE suscripcion (
+    id SERIAL PRIMARY KEY,
+    estudio_id INT NOT NULL UNIQUE REFERENCES estudio(id) ON DELETE CASCADE,
+    plan_id INT NOT NULL REFERENCES plan(id),
+    estado VARCHAR(20) NOT NULL DEFAULT 'trial'
+        CHECK (
+            estado IN ('trial', 'activa', 'vencida', 'suspendida', 'cancelada')
+        ),
+    trial_inicio DATE,
+    trial_fin DATE,
+    periodo_inicio DATE,
+    periodo_fin DATE,
+    notas VARCHAR(500) NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (id, estudio_id)
+);
+
+CREATE INDEX idx_suscripcion_estado ON suscripcion (estado, periodo_fin);
+
+-- Pagos registrados manualmente por el operador de plataforma. Cada pago
+-- extiende el periodo contratado; aún no hay pasarela externa.
+CREATE TABLE pago_suscripcion (
+    id BIGSERIAL PRIMARY KEY,
+    estudio_id INT NOT NULL REFERENCES estudio(id) ON DELETE CASCADE,
+    suscripcion_id INT NOT NULL,
+    monto NUMERIC(10, 2) NOT NULL CHECK (monto > 0),
+    moneda VARCHAR(3) NOT NULL DEFAULT 'PEN',
+    meses INT NOT NULL DEFAULT 1 CHECK (meses BETWEEN 1 AND 36),
+    metodo VARCHAR(20) NOT NULL DEFAULT 'transferencia'
+        CHECK (
+            metodo IN (
+                'transferencia', 'yape', 'plin', 'tarjeta', 'efectivo', 'otro'
+            )
+        ),
+    referencia VARCHAR(100) NOT NULL DEFAULT '',
+    periodo_inicio DATE NOT NULL,
+    periodo_fin DATE NOT NULL,
+    estado VARCHAR(20) NOT NULL DEFAULT 'confirmado'
+        CHECK (estado IN ('confirmado', 'anulado')),
+    registrado_por INT REFERENCES "user"(id) ON DELETE SET NULL,
+    notas VARCHAR(500) NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT fk_pago_suscripcion_estudio
+        FOREIGN KEY (suscripcion_id, estudio_id)
+        REFERENCES suscripcion(id, estudio_id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_pago_suscripcion_estudio
+    ON pago_suscripcion (estudio_id, created_at DESC);
+
+-- Catálogo inicial de planes.
+INSERT INTO plan
+    (codigo, nombre, descripcion, precio_mensual, limite_usuarios,
+     limite_expedientes, limite_almacenamiento_mb, orden)
+VALUES
+    (
+        'trial', 'Prueba', 'Periodo de prueba con las funciones esenciales.',
+        0, 3, 10, 200, 0
+    ),
+    (
+        'basico', 'Básico', 'Para un abogado que empieza a digitalizarse.',
+        49, 3, 100, 1024, 1
+    ),
+    (
+        'profesional', 'Profesional', 'Para estudios pequeños con equipo.',
+        99, 8, 500, 5120, 2
+    ),
+    (
+        'estudio', 'Estudio', 'Para estudios consolidados, sin límite de expedientes.',
+        199, 20, NULL, 20480, 3
+    );
+
 -- Estudio de desarrollo con su administrador (usuario: admin / contraseña: admin).
 DO $$
 DECLARE
     v_estudio_id INT;
     v_rol_id INT;
+    v_plan_id INT;
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM estudio) THEN
         INSERT INTO estudio (nombre) VALUES ('Estudio Demo') RETURNING id INTO v_estudio_id;
@@ -352,4 +449,21 @@ BEGIN
         v_rol_id
     )
     ON CONFLICT (username) DO NOTHING;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM suscripcion WHERE estudio_id = v_estudio_id
+    ) THEN
+        SELECT id INTO v_plan_id FROM plan WHERE codigo = 'estudio';
+        IF v_plan_id IS NOT NULL THEN
+            INSERT INTO suscripcion
+                (estudio_id, plan_id, estado, periodo_inicio, periodo_fin)
+            VALUES (
+                v_estudio_id,
+                v_plan_id,
+                'activa',
+                CURRENT_DATE,
+                (CURRENT_DATE + INTERVAL '1 year')::date
+            );
+        END IF;
+    END IF;
 END $$;

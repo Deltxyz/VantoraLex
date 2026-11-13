@@ -11,6 +11,8 @@ import type { BusquedaResultados } from '~/types'
 const open = ref(false)
 
 const api = useApi()
+const { user } = useAuth()
+const { bloqueado, cargar: cargarSuscripcion } = useSuscripcion()
 const searchOpen = ref(false)
 const searchTerm = ref('')
 const buscando = ref(false)
@@ -20,12 +22,14 @@ let temporizador: ReturnType<typeof setTimeout> | undefined
 
 const links = computed<NavigationMenuItem[][]>(() => {
   return NAV_ITEMS.map(group =>
-    group.map(item => ({
-      label: item.label,
-      icon: item.icon,
-      to: item.to,
-      onSelect: () => { open.value = false }
-    }))
+    group
+      .filter(item => !item.platformOnly || user.value?.is_platform_admin)
+      .map(item => ({
+        label: item.label,
+        icon: item.icon,
+        to: item.to,
+        onSelect: () => { open.value = false }
+      }))
   ).filter(group => group.length > 0)
 })
 
@@ -137,6 +141,10 @@ watch(searchOpen, (abierto) => {
   buscando.value = false
   peticionActual += 1
 })
+
+onMounted(() => {
+  cargarSuscripcion()
+})
 </script>
 
 <template>
@@ -177,6 +185,16 @@ watch(searchOpen, (abierto) => {
 
       <template #footer="{ collapsed }">
         <div class="flex w-full flex-col gap-2">
+          <UButton
+            v-if="bloqueado"
+            to="/suscripcion"
+            :label="collapsed ? undefined : 'Suscripción vencida'"
+            icon="i-lucide-credit-card"
+            color="error"
+            variant="subtle"
+            :square="collapsed"
+            class="justify-start"
+          />
           <NotificacionesBell :collapsed="collapsed" />
           <UserMenu :collapsed="collapsed" />
         </div>

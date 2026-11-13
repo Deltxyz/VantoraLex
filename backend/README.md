@@ -60,6 +60,9 @@ psql "$POSTGRES_URL" -f ../docs/migrations/008_buzon_sinoe.sql
 
 # Base existente sin plantillas de escritos:
 psql "$POSTGRES_URL" -f ../docs/migrations/009_productividad.sql
+
+# Base existente sin planes, trial ni suscripciones:
+psql "$POSTGRES_URL" -f ../docs/migrations/010_planes_suscripcion.sql
 ```
 
 `docs/database.sql` crea:
@@ -97,6 +100,9 @@ uv run uvicorn main:app --reload --port 8000
 - La fuente de esquema actual es `docs/database.sql`; la migración desde el esquema de un solo estudio está en `docs/migrations/001_multi_tenant.sql`.
 - `main.py` solo abre el pool de `asyncpg` al arrancar (`lifespan`). **No crea tablas, no ejecuta migraciones y no siembra datos.**
 - Si cambias el esquema, aplica el DDL manualmente y actualiza `docs/database.sql`.
+- `plan` con el catálogo de la plataforma (`trial`, `basico`, `profesional`, `estudio`); un límite `NULL` es ilimitado.
+- `suscripcion` con una fila por estudio: plan, estado (`trial`/`activa`/`vencida`/`suspendida`/`cancelada`), fechas de trial y periodo pagado.
+- `pago_suscripcion` con los pagos manuales que extienden el periodo contratado.
 - `database.db` es un archivo SQLite heredado; ya no se usa.
 - `passlib` sigue en `pyproject.toml` como dependencia heredada, pero el código usa `bcrypt` directo.
 
@@ -115,6 +121,8 @@ uv run uvicorn main:app --reload --port 8000
 | `CORS_ORIGINS` | No | `http://localhost:5173,http://localhost:3000` | Orígenes permitidos, separados por coma |
 | `CRON_SECRET` | No | — | Token de `X-Cron-Token` para `/recordatorios/ejecutar`; sin él responde `503` |
 | `UPLOADS_DIR` | No | `uploads` | Directorio local de los PDFs del buzón (relativo al CWD del backend) |
+| `TRIAL_DIAS` | No | `14` | Días de prueba que recibe cada estudio nuevo |
+| `PLATFORM_ADMIN_USERNAMES` | No | — | Usernames con acceso a `/api/v1/plataforma`, separados por coma; vacío = nadie |
 
 ## Autenticación y multi-tenant
 
@@ -216,6 +224,16 @@ Los roles son propios de cada estudio y se comparan en minúsculas. `require_rol
 | POST | `/api/v1/recordatorios/generar` | Cookie + admin | Genera los resúmenes del estudio (prueba manual) |
 | POST | `/api/v1/recordatorios/ejecutar` | `X-Cron-Token` | Genera los resúmenes de todos los estudios (cron) |
 | GET | `/api/v1/auditoria/` | Cookie + admin | Bitácora del estudio con filtros y paginación |
+| GET | `/api/v1/suscripcion/` | Cookie | Plan, estado, vigencia y uso del estudio |
+| GET | `/api/v1/suscripcion/planes` | Cookie | Catálogo de planes disponibles |
+| GET | `/api/v1/suscripcion/pagos` | Cookie + admin | Historial de pagos del estudio |
+| GET | `/api/v1/plataforma/estudios` | Cookie + operador | Estudios con plan, estado y uso |
+| PATCH | `/api/v1/plataforma/estudios/{id}/suscripcion` | Cookie + operador | Cambia plan, estado o fechas |
+| POST | `/api/v1/plataforma/estudios/{id}/pagos` | Cookie + operador | Registra un pago y extiende el periodo |
+| GET | `/api/v1/plataforma/estudios/{id}/pagos` | Cookie + operador | Historial de pagos de un estudio |
+| GET | `/api/v1/plataforma/planes` | Cookie + operador | Catálogo completo de planes |
+| POST | `/api/v1/plataforma/planes` | Cookie + operador | Crea un plan |
+| PATCH | `/api/v1/plataforma/planes/{id}` | Cookie + operador | Edita un plan |
 | GET | `/admin-test` | Cookie + admin | Smoke test de autenticación con rol |
 | GET | `/` | — | Health check básico |
 
@@ -372,6 +390,33 @@ pero trazable:
   `{{cliente_documento}}`, `{{expediente}}`, `{{materia}}`, `{{juzgado}}`,
   `{{estudio}}`, `{{usuario}}` y `{{fecha}}`; las variables desconocidas se
   dejan intactas para que el abogado las complete.
+
+## Planes, trial y cobro
+
+Cada estudio nace con una suscripción `trial` al plan `trial` (14 días por
+defecto, configurable con `TRIAL_DIAS`). El estado **efectivo** se calcula en la
+API comparando `trial_fin` o `periodo_fin` con la fecha actual; no depende de un
+cron. Los estados `vencida`, `suspendida` y `cancelada` bloquean las escrituras
+de los routers de datos con `402 Payment Required`; las lecturas y exportaciones
+siguen disponibles para que el estudio consulte su información.
+
+Límites aplicados:
+
+- **Usuarios activos**: `POST /usuarios/` y la reactivación de un usuario
+  (`PATCH /usuarios/{id}` con `is_active=true`) fallan con `409` al alcanzar el
+  límite. Desactivar un usuario libera una plaza.
+- **Expedientes activos**: `POST /expedientes/` falla con `409`. La importación
+  CSV crea hasta el cupo disponible y reporta el resto como omitidas. Archivar
+  un expediente libera un cupo.
+- **Almacenamiento**: `POST /notificaciones/` rechaza el PDF con `413` si supera
+  el espacio del plan.
+
+El **operador de plataforma** se define con `PLATFORM_ADMIN_USERNAMES` y gestiona
+el catálogo y los cobros desde `/admin/plataforma` (o Swagger). El pago es
+manual: registra monto, meses, método y referencia, activa la suscripción y
+extiende el periodo desde el fin vigente (o desde hoy si venció). La pasarela
+real (Culqi/Niubiz/MercadoPago) queda pendiente; el modelo ya separa pago,
+periodo y estado para conectarla después.
 
 ## Recordatorios
 

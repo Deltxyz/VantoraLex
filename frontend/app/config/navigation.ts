@@ -4,6 +4,8 @@ export interface NavItem {
   icon?: string
   to?: string
   roles: string[] | null
+  /** Solo visible para el operador de plataforma (PLATFORM_ADMIN_USERNAMES). */
+  platformOnly?: boolean
   children?: NavItem[]
 }
 
@@ -70,6 +72,19 @@ export const NAV_ITEMS: NavItem[][] = [
       icon: 'i-lucide-scroll-text',
       to: '/admin/auditoria',
       roles: ['administrador']
+    },
+    {
+      label: 'Suscripción',
+      icon: 'i-lucide-credit-card',
+      to: '/suscripcion',
+      roles: ['administrador']
+    },
+    {
+      label: 'Plataforma',
+      icon: 'i-lucide-building-2',
+      to: '/admin/plataforma',
+      roles: ['administrador'],
+      platformOnly: true
     }
   ]
 ]

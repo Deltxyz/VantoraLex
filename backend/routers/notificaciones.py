@@ -19,6 +19,7 @@ from database.database import get_db
 from services.archivos import eliminar_pdf, guardar_pdf, ruta_absoluta
 from services.auditoria import registrar_auditoria
 from services.security import require_role
+from services.suscripciones import verificar_limite_almacenamiento
 
 router = APIRouter(prefix="/notificaciones", tags=["Buzón SINOE/CEJ"])
 
@@ -312,6 +313,8 @@ async def crear_notificacion(
         "archivo_mime": None,
     }
     if tiene_archivo and archivo is not None:
+        if archivo.size:
+            await verificar_limite_almacenamiento(db, estudio_id, archivo.size)
         metadatos = await guardar_pdf(archivo, estudio_id)
 
     try:

@@ -22,6 +22,18 @@ AUTH_COOKIE_PATH = config("AUTH_COOKIE_PATH", default="/")
 AUTH_COOKIE_SECURE = config("AUTH_COOKIE_SECURE", default=False, cast=bool)
 AUTH_COOKIE_SAMESITE = config("AUTH_COOKIE_SAMESITE", default="lax")
 
+# Usuarios con acceso al panel de plataforma (operación del SaaS). El
+# superadmin completo llega con la funcionalidad 12; esto es el bootstrap.
+PLATFORM_ADMIN_USERNAMES = frozenset(
+    username.strip().lower()
+    for username in config("PLATFORM_ADMIN_USERNAMES", default="").split(",")
+    if username.strip()
+)
+
+
+def is_platform_admin(username: str | None) -> bool:
+    return bool(username) and username.lower() in PLATFORM_ADMIN_USERNAMES
+
 
 # --- Contraseñas ---
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -126,6 +138,16 @@ async def get_current_user(
     user = dict(row)
     user.pop("estudio_activo", None)
     return user
+
+
+def require_platform_admin(current_user: dict = Depends(get_current_user)) -> dict:
+    """Solo el operador de plataforma configura planes y cobros."""
+    if not is_platform_admin(current_user.get("username")):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo el operador de plataforma puede gestionar suscripciones",
+        )
+    return current_user
 
 
 def require_role(allowed_roles: list[str] | str | None = None):

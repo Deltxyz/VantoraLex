@@ -57,8 +57,8 @@ Sin esto no puedes mostrar el producto a un estudio ni cobrar por él.
 12. **Superadmin de plataforma**  
     Hoy el `administrador` solo gestiona su estudio. No existe un rol de plataforma para: crear/suspender tenants, ver uso, dar soporte, impersonar con auditoría, gestionar planes.
 
-13. **Planes, trial y cobro**  
-    Definición de planes, límites (usuarios, expedientes, almacenamiento), periodo de prueba, pasarela de pago (Culqi/Niubiz/MercadoPago), estados de suscripción y bloqueo por impago.
+13. **Planes, trial y cobro** - Implementado (cobro manual, sin pasarela)
+    Catálogo de planes (`trial`/`basico`/`profesional`/`estudio`) con precio y límites de usuarios, expedientes y almacenamiento; trial configurable al registrar el estudio; estados `trial`/`activa`/`vencida`/`suspendida`/`cancelada`; bloqueo de escrituras con `402` por impago y aviso en la UI. El operador de plataforma (`PLATFORM_ADMIN_USERNAMES`) gestiona planes, suscripciones y pagos desde `/admin/plataforma`. Falta la pasarela de pago real (Culqi/Niubiz/MercadoPago): hoy el cobro se registra manualmente y el modelo ya separa pago, periodo y estado para conectarla.
 
 14. **Configuración del estudio**  
     Datos del despacho, logo, zona horaria, numeración de expedientes, plantillas de correo, feriados para el cálculo de plazos. La pantalla `/settings` debe ser real y por tenant.

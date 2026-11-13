@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from database.database import get_db
 from services.auditoria import registrar_auditoria
 from services.security import get_current_user, hash_password, require_role
+from services.suscripciones import verificar_limite_usuarios
 
 router = APIRouter(prefix="/usuarios", tags=["Usuarios"])
 
@@ -187,6 +188,8 @@ async def crear_usuario(
 
     estudio_id = current_user["estudio_id"]
 
+    await verificar_limite_usuarios(db, estudio_id)
+
     role_name = await db.fetchval(
         "SELECT name FROM rol WHERE id = $1 AND estudio_id = $2",
         data.role_id,
@@ -218,6 +221,9 @@ async def crear_usuario(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="El nombre de usuario ya está registrado",
         )
+
+    if row is None:
+        raise ValueError("No se pudo registrar el usuario")
 
     user = dict(row)
     user["role"] = role_name
@@ -296,6 +302,10 @@ async def actualizar_usuario(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No puedes quitarte el rol administrador",
         )
+
+    # Reactivar una cuenta consume una plaza del plan.
+    if data.is_active is True and not user_row["is_active"]:
+        await verificar_limite_usuarios(db, estudio_id)
 
     password_hash = hash_password(data.password) if data.password else None
 

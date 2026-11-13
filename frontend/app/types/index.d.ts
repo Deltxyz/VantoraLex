@@ -26,6 +26,7 @@ export interface AuthUser {
   is_active: boolean
   estudio_id: number
   estudio_nombre: string
+  is_platform_admin: boolean
 }
 
 export interface RegistroPayload {
@@ -462,4 +463,79 @@ export interface PlantillaGenerada {
   nombre: string
   expediente_id: number | null
   contenido: string
+}
+
+export type SuscripcionEstado
+  = | 'trial'
+    | 'activa'
+    | 'vencida'
+    | 'suspendida'
+    | 'cancelada'
+
+export interface Plan {
+  id: number
+  codigo: string
+  nombre: string
+  descripcion: string
+  precio_mensual: number
+  limite_usuarios: number | null
+  limite_expedientes: number | null
+  limite_almacenamiento_mb: number | null
+  is_active?: boolean
+  orden?: number
+}
+
+export interface SuscripcionUso {
+  usuarios: number
+  usuarios_limite: number | null
+  expedientes: number
+  expedientes_limite: number | null
+  almacenamiento_mb: number
+  almacenamiento_limite_mb: number | null
+}
+
+export interface Suscripcion {
+  plan: Plan
+  estado: SuscripcionEstado
+  estado_efectivo: SuscripcionEstado
+  bloqueado: boolean
+  dias_restantes: number | null
+  trial_inicio: string | null
+  trial_fin: string | null
+  periodo_inicio: string | null
+  periodo_fin: string | null
+  uso: SuscripcionUso
+}
+
+export interface PagoSuscripcion {
+  id: number
+  monto: number
+  moneda: string
+  meses: number
+  metodo: string
+  referencia: string
+  periodo_inicio: string
+  periodo_fin: string
+  estado: string
+  notas: string
+  created_at: string
+}
+
+export interface PlataformaEstudio {
+  estudio_id: number
+  estudio_nombre: string
+  estudio_activo: boolean
+  suscripcion_id: number | null
+  plan_id: number | null
+  plan_codigo: string | null
+  plan_nombre: string | null
+  estado: SuscripcionEstado | null
+  estado_efectivo: SuscripcionEstado | null
+  bloqueado: boolean
+  dias_restantes: number | null
+  trial_fin: string | null
+  periodo_fin: string | null
+  usuarios: number
+  expedientes: number
+  almacenamiento_mb: number
 }

@@ -9,9 +9,11 @@ from services.security import (
     create_access_token,
     get_current_user,
     hash_password,
+    is_platform_admin,
     set_auth_cookie,
     verify_password,
 )
+from services.suscripciones import crear_suscripcion_trial
 
 router = APIRouter(prefix="/auth", tags=["Auth & Cuentas"])
 
@@ -43,6 +45,7 @@ class AuthUserResponse(BaseModel):
     is_active: bool
     estudio_id: int
     estudio_nombre: str
+    is_platform_admin: bool = False
 
 
 class MeUpdateRequest(BaseModel):
@@ -113,6 +116,7 @@ async def register(
                 hash_password(data.password),
                 role_ids["administrador"],
             )
+            await crear_suscripcion_trial(db, estudio_id)
     except asyncpg.UniqueViolationError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -156,6 +160,7 @@ async def register(
             "is_active": user["is_active"],
             "estudio_id": estudio_id,
             "estudio_nombre": nombre_estudio,
+            "is_platform_admin": is_platform_admin(user["username"]),
         },
     }
 
@@ -247,6 +252,7 @@ async def login(
             "is_active": row["is_active"],
             "estudio_id": row["estudio_id"],
             "estudio_nombre": row["estudio_nombre"],
+            "is_platform_admin": is_platform_admin(row["username"]),
         },
     }
 
@@ -265,7 +271,10 @@ async def logout(response: Response):
     summary="Usuario autenticado desde la cookie",
 )
 async def me(current_user: dict = Depends(get_current_user)):
-    return current_user
+    return {
+        **current_user,
+        "is_platform_admin": is_platform_admin(current_user["username"]),
+    }
 
 
 @router.patch(
@@ -379,4 +388,7 @@ async def actualizar_me(
         current_user["id"],
         estudio_id,
     )
-    return dict(row)
+    return {
+        **dict(row),
+        "is_platform_admin": is_platform_admin(row["username"]),
+    }

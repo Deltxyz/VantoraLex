@@ -20,6 +20,10 @@ from database.database import get_db
 from services.auditoria import registrar_auditoria
 from services.clientes import normalizar_nombre, obtener_o_crear_cliente
 from services.security import require_role
+from services.suscripciones import (
+    capacidad_expedientes,
+    verificar_limite_expedientes,
+)
 
 router = APIRouter(prefix="/expedientes", tags=["Expedientes"])
 
@@ -395,6 +399,7 @@ async def crear_expediente(
     db: asyncpg.Connection = Depends(get_db),
 ):
     estudio_id = current_user["estudio_id"]
+    await verificar_limite_expedientes(db, estudio_id)
     cliente_id, cliente_creado = await _resolver_cliente(
         db, estudio_id, data.cliente_id, data.cliente_nombre
     )
@@ -454,12 +459,26 @@ async def importar_expedientes(
     estudio_id = current_user["estudio_id"]
     contenido = await archivo.read(MAX_CSV_BYTES + 1)
     filas = _leer_csv(contenido)
+    disponibles = await capacidad_expedientes(db, estudio_id)
 
     creados = 0
     omitidos = 0
     errores: list[dict] = []
 
     for indice, fila in enumerate(filas, start=2):
+        if disponibles is not None and creados >= disponibles:
+            omitidos += len(filas) - (indice - 2)
+            errores.append(
+                {
+                    "fila": indice,
+                    "mensaje": (
+                        "Se alcanzó el límite de expedientes activos del plan; "
+                        "se omitieron las filas restantes"
+                    ),
+                }
+            )
+            break
+
         codigo = _valor(fila, "codigo").upper()[:50]
         materia = _valor(fila, "materia")[:100]
         juzgado = _valor(fila, "juzgado")[:150]

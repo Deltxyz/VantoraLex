@@ -15,10 +15,13 @@ from routers.exportar import router as exportar_router
 from routers.honorarios import router as honorarios_router
 from routers.notificaciones import router as notificaciones_router
 from routers.plantillas import router as plantillas_router
+from routers.plataforma import router as plataforma_router
 from routers.plazos import router as plazos_router
 from routers.recordatorios import router as recordatorios_router
+from routers.suscripcion import router as suscripcion_router
 from routers.usuarios import router as usuarios_router
 from services.security import require_role
+from services.suscripciones import require_suscripcion_activa
 
 
 def main():
@@ -52,14 +55,60 @@ app.add_middleware(
 )
 
 app.include_router(auth_router, prefix="/api/v1", tags=["Auth & Cuentas"])
-app.include_router(usuarios_router, prefix="/api/v1", tags=["Usuarios"])
-app.include_router(clientes_router, prefix="/api/v1", tags=["Clientes"])
-app.include_router(expedientes_router, prefix="/api/v1", tags=["Expedientes"])
-app.include_router(plazos_router, prefix="/api/v1", tags=["Plazos fatales"])
-app.include_router(actuaciones_router, prefix="/api/v1", tags=["Actuaciones"])
-app.include_router(honorarios_router, prefix="/api/v1", tags=["Honorarios"])
-app.include_router(notificaciones_router, prefix="/api/v1", tags=["Buzón SINOE/CEJ"])
-app.include_router(plantillas_router, prefix="/api/v1", tags=["Plantillas de escritos"])
+app.include_router(suscripcion_router, prefix="/api/v1", tags=["Suscripción"])
+app.include_router(plataforma_router, prefix="/api/v1", tags=["Plataforma"])
+
+# Los routers con datos del estudio exigen una suscripción vigente para
+# escribir. Las lecturas siguen disponibles aunque la suscripción venció.
+suscripcion_activa = [Depends(require_suscripcion_activa)]
+app.include_router(
+    usuarios_router,
+    prefix="/api/v1",
+    tags=["Usuarios"],
+    dependencies=suscripcion_activa,
+)
+app.include_router(
+    clientes_router,
+    prefix="/api/v1",
+    tags=["Clientes"],
+    dependencies=suscripcion_activa,
+)
+app.include_router(
+    expedientes_router,
+    prefix="/api/v1",
+    tags=["Expedientes"],
+    dependencies=suscripcion_activa,
+)
+app.include_router(
+    plazos_router,
+    prefix="/api/v1",
+    tags=["Plazos fatales"],
+    dependencies=suscripcion_activa,
+)
+app.include_router(
+    actuaciones_router,
+    prefix="/api/v1",
+    tags=["Actuaciones"],
+    dependencies=suscripcion_activa,
+)
+app.include_router(
+    honorarios_router,
+    prefix="/api/v1",
+    tags=["Honorarios"],
+    dependencies=suscripcion_activa,
+)
+app.include_router(
+    notificaciones_router,
+    prefix="/api/v1",
+    tags=["Buzón SINOE/CEJ"],
+    dependencies=suscripcion_activa,
+)
+app.include_router(
+    plantillas_router,
+    prefix="/api/v1",
+    tags=["Plantillas de escritos"],
+    dependencies=suscripcion_activa,
+)
 app.include_router(busqueda_router, prefix="/api/v1", tags=["Búsqueda global"])
 app.include_router(exportar_router, prefix="/api/v1", tags=["Exportaciones"])
 app.include_router(recordatorios_router, prefix="/api/v1", tags=["Recordatorios"])
