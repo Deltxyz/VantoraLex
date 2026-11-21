@@ -83,7 +83,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       icon: 'i-lucide-circle-check'
     })
 
-    await router.push('/')
+    await router.push('/home')
   } catch (error) {
     toast.add({
       title: 'No se pudo crear el estudio',

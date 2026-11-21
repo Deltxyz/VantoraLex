@@ -49,7 +49,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       icon: 'i-lucide-circle-check'
     })
 
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/home'
     await router.push(redirect)
   } catch (error) {
     toast.add({

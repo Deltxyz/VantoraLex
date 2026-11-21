@@ -14,7 +14,7 @@ export const NAV_ITEMS: NavItem[][] = [
     {
       label: 'Inicio',
       icon: 'i-lucide-house',
-      to: '/',
+      to: '/home',
       roles: ['administrador', 'abogado', 'asistente']
     },
     {

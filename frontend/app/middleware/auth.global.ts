@@ -1,6 +1,6 @@
 // middleware/auth.global.ts
 export default defineNuxtRouteMiddleware(async (to) => {
-  const publicRoutes = ['/login', '/register']
+  const publicRoutes = ['/login', '/register', '/']
   if (publicRoutes.includes(to.path)) return
 
   const { user, isAuthenticated, fetchUser } = useAuth()
@@ -17,7 +17,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (requiredRoles && requiredRoles.length > 0) {
     if (!user.value?.role || !requiredRoles.includes(user.value.role)) {
       // Redirigir al home o mostrar un error 403
-      return navigateTo('/')
+      return navigateTo('/home')
     }
   }
 })
