@@ -102,9 +102,9 @@ const planes = [
           <a href="#planes" class="text-muted hover:text-highlighted">
             Planes
           </a>
-          <a href="#contacto" class="text-muted hover:text-highlighted">
+          <NuxtLink to="/contacto" class="text-muted hover:text-highlighted">
             Contacto
-          </a>
+          </NuxtLink>
         </nav>
         <div class="flex items-center gap-2">
           <UButton
@@ -309,6 +309,17 @@ const planes = [
           </NuxtLink>
           <NuxtLink to="/register" class="hover:text-highlighted">
             Registrarse
+          </NuxtLink>
+        </div>
+        <div class="flex items-center gap-4">
+          <NuxtLink to="/privacidad" class="hover:text-highlighted">
+            Privacidad
+          </NuxtLink>
+          <NuxtLink to="/terminos" class="hover:text-highlighted">
+            Términos
+          </NuxtLink>
+          <NuxtLink to="/contacto" class="hover:text-highlighted">
+            Contacto
           </NuxtLink>
         </div>
       </div>

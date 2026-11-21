@@ -86,5 +86,16 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
         </template>
       </UAuthForm>
     </UPageCard>
+    <div class="flex gap-4 text-xs text-muted">
+      <NuxtLink to="/privacidad" class="hover:text-highlighted">
+        Privacidad
+      </NuxtLink>
+      <NuxtLink to="/terminos" class="hover:text-highlighted">
+        Términos
+      </NuxtLink>
+      <NuxtLink to="/contacto" class="hover:text-highlighted">
+        Contacto
+      </NuxtLink>
+    </div>
   </div>
 </template>

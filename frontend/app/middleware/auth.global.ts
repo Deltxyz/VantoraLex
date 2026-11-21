@@ -1,6 +1,6 @@
 // middleware/auth.global.ts
 export default defineNuxtRouteMiddleware(async (to) => {
-  const publicRoutes = ['/login', '/register', '/']
+  const publicRoutes = ['/login', '/register', '/', '/privacidad', '/terminos', '/contacto']
   if (publicRoutes.includes(to.path)) return
 
   const { user, isAuthenticated, fetchUser } = useAuth()
