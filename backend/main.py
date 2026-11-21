@@ -2,7 +2,7 @@
 from contextlib import asynccontextmanager
 
 import uvicorn
-from decouple import config
+from decouple import Csv, config
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -40,17 +40,12 @@ app = FastAPI(lifespan=lifespan)
 # CORS: necesario para que el navegador envíe/reciba la cookie de sesión
 # desde el frontend (otro origen/puerto). allow_credentials obliga a
 # restringir origins (no se puede usar "*").
-cors_origins = [
-    origin.strip()
-    for origin in config(
-        "CORS_ORIGINS",
-        default="http://localhost:5173,http://localhost:3000",
-    ).split(",")
-    if origin.strip()
-]
+
+cors_origins = config('CORS_ORIGINS', default='127.0.0.1', cast=Csv(str))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=cors_origins,
+    allow_origins=cors_origins, # pyright: ignore[reportArgumentType]
     allow_credentials=True,  # Habilita el envío de cookies httpOnly
     allow_methods=["*"],
     allow_headers=["*"],
